@@ -1,0 +1,241 @@
+import csv
+import json
+from django.shortcuts import render, get_object_or_404, redirect
+from django.core.paginator import Paginator
+from django.contrib import messages
+from django.utils import timezone
+from django.db.models import Count, Q, Avg, Sum
+
+from .models import (Transaction, Customer, FraudAlert,
+                     ProductCategory, ModelPredictionLog, Channel, Provider)
+
+
+def index(request):
+    total_tx        = Transaction.objects.count()
+    total_fraud     = Transaction.objects.filter(fraud_result=1).count()
+    total_predicted = Transaction.objects.filter(is_flagged=True).count()
+    fraud_rate      = round(total_fraud / max(total_tx, 1) * 100, 3)
+    open_alerts     = FraudAlert.objects.filter(status='open').count()
+    total_customers = Customer.objects.count()
+    avg_latency     = ModelPredictionLog.objects.aggregate(a=Avg('latency_ms'))['a']
+
+    # ── Biểu đồ 1: Giao dịch theo danh mục (stacked bar) ──
+    cats = Transaction.objects.values('product_category__name').annotate(
+        legit=Count('pk', filter=Q(fraud_result=0)),
+        fraud=Count('pk', filter=Q(fraud_result=1))
+    ).order_by('product_category__name')
+    category_labels = json.dumps([c['product_category__name'] or 'N/A' for c in cats])
+    category_legit  = json.dumps([c['legit'] for c in cats])
+    category_fraud  = json.dumps([c['fraud'] for c in cats])
+
+    # ── Biểu đồ 2: Fraud rate theo giờ trong ngày (line) ──
+    from django.db.models.functions import ExtractHour
+    hour_data = (
+        Transaction.objects
+        .annotate(hour=ExtractHour('transaction_start_time'))
+        .values('hour')
+        .annotate(total=Count('pk'), fraud=Count('pk', filter=Q(fraud_result=1)))
+        .order_by('hour')
+    )
+    hour_labels      = json.dumps([f'{h["hour"]:02d}h' for h in hour_data])
+    hour_fraud_rate  = json.dumps([
+        round(h['fraud'] / max(h['total'], 1) * 100, 2) for h in hour_data
+    ])
+    hour_total       = json.dumps([h['total'] for h in hour_data])
+
+    # ── Biểu đồ 3: Top 5 kênh theo fraud rate (horizontal bar) ──
+    channels = (
+        Transaction.objects
+        .values('channel__channel_id', 'channel__name')
+        .annotate(total=Count('pk'), fraud=Count('pk', filter=Q(fraud_result=1)))
+        .filter(total__gte=10)
+        .order_by('-fraud')[:6]
+    )
+    channel_labels    = json.dumps([c['channel__channel_id'] or 'N/A' for c in channels])
+    channel_fraud_pct = json.dumps([
+        round(c['fraud'] / max(c['total'], 1) * 100, 2) for c in channels
+    ])
+
+    # ── Biểu đồ 4: Fraud probability distribution (histogram) ──
+    import numpy as np
+    probs = list(
+        ModelPredictionLog.objects
+        .values_list('fraud_probability', flat=True)
+        .order_by('fraud_probability')[:5000]
+    )
+    if probs:
+        hist, edges = np.histogram(probs, bins=20, range=(0, 1))
+        hist_labels = json.dumps([f'{edges[i]:.2f}' for i in range(len(edges)-1)])
+        hist_values = json.dumps(hist.tolist())
+    else:
+        hist_labels = json.dumps([])
+        hist_values = json.dumps([])
+
+    # ── Giao dịch gần đây ──
+    recent_transactions = Transaction.objects.select_related(
+        'customer', 'product_category', 'channel'
+    ).order_by('-transaction_start_time')[:10]
+
+    return render(request, 'dashboard/index.html', {
+        'stats': {
+            'total_tx'       : total_tx,
+            'total_fraud'    : total_fraud,
+            'total_predicted': total_predicted,
+            'fraud_rate'     : fraud_rate,
+            'open_alerts'    : open_alerts,
+            'total_customers': total_customers,
+            'avg_latency'    : round(avg_latency, 1) if avg_latency else 0,
+        },
+        # Chart data
+        'category_labels'    : category_labels,
+        'category_legit'     : category_legit,
+        'category_fraud'     : category_fraud,
+        'hour_labels'        : hour_labels,
+        'hour_fraud_rate'    : hour_fraud_rate,
+        'hour_total'         : hour_total,
+        'channel_labels'     : channel_labels,
+        'channel_fraud_pct'  : channel_fraud_pct,
+        'hist_labels'        : hist_labels,
+        'hist_values'        : hist_values,
+        'recent_transactions': recent_transactions,
+    })
+
+
+def transactions(request):
+    qs = Transaction.objects.select_related(
+        'customer', 'product_category', 'channel'
+    ).order_by('-transaction_start_time')
+
+    # Filter
+    category = request.GET.get('category')
+    fraud    = request.GET.get('fraud')
+    q        = request.GET.get('q')
+
+    if category:
+        qs = qs.filter(product_category__name=category)
+    if fraud in ('0', '1'):
+        qs = qs.filter(fraud_result=int(fraud))
+    elif fraud == 'flagged':
+        qs = qs.filter(is_flagged=True)
+    if q:
+        qs = qs.filter(transaction_id__icontains=q)
+
+    paginator = Paginator(qs, 50)
+    page_obj  = paginator.get_page(request.GET.get('page'))
+
+    categories = ProductCategory.objects.values_list('name', flat=True)
+
+    return render(request, 'dashboard/transactions.html', {
+        'page_obj'  : page_obj,
+        'categories': categories,
+    })
+
+
+def alerts(request):
+    alerts_qs = FraudAlert.objects.select_related('transaction').order_by('-created_at')
+    return render(request, 'dashboard/alerts.html', {'alerts': alerts_qs})
+
+
+def resolve_alert(request, pk):
+    if request.method == 'POST':
+        alert = get_object_or_404(FraudAlert, pk=pk)
+        alert.status      = 'resolved'
+        alert.reviewed_at = timezone.now()
+        alert.save()
+        messages.success(request, f'Alert #{pk} đã được resolve.')
+    return redirect('dashboard:alerts')
+
+
+def false_alarm(request, pk):
+    if request.method == 'POST':
+        alert = get_object_or_404(FraudAlert, pk=pk)
+        alert.status      = 'false_alarm'
+        alert.reviewed_at = timezone.now()
+        alert.save()
+        messages.info(request, f'Alert #{pk} đã đánh dấu False Alarm.')
+    return redirect('dashboard:alerts')
+
+
+def transaction_detail(request, transaction_id):
+    txn   = get_object_or_404(Transaction, transaction_id=transaction_id)
+    log   = txn.prediction_logs.order_by('-created_at').first()
+    alert = getattr(txn, 'fraud_alert', None)
+
+    # Tạo lý do gắn cờ bằng ngôn ngữ tự nhiên từ SHAP
+    flag_reasons = []
+    if log and log.top_shap_features:
+        for feat in log.top_shap_features:
+            if feat['shap'] <= 0:
+                continue  # chỉ lấy features đẩy fraud lên
+            name = feat['feature']
+            val  = feat['value']
+            shap = feat['shap']
+            if name == 'amount_abs':
+                flag_reasons.append(f"Số tiền giao dịch cao bất thường ({val:,.0f} UGX)")
+            elif name == 'amount_log':
+                flag_reasons.append(f"Log(amount) cao ({val:.2f}), tương ứng giao dịch lớn")
+            elif name == 'value_log':
+                flag_reasons.append(f"Giá trị giao dịch cao ({val:.2f})")
+            elif name == 'is_refund':
+                flag_reasons.append("Đây là giao dịch hoàn tiền (refund)")
+            elif name == 'amount_value_diff':
+                flag_reasons.append(f"Chênh lệch Amount-Value lớn ({val:,.0f})")
+            elif name == 'tx_count_1h':
+                flag_reasons.append(f"Tài khoản thực hiện {int(val)} GD trong 1 giờ qua")
+            elif name == 'tx_count_24h':
+                flag_reasons.append(f"Tài khoản thực hiện {int(val)} GD trong 24 giờ qua")
+            elif name == 'amount_vs_account_mean':
+                flag_reasons.append(f"Số tiền gấp {val:.1f}x mức trung bình tài khoản")
+            elif name == 'is_night':
+                flag_reasons.append("Giao dịch vào giờ đêm khuya (22h-6h)")
+            elif name == 'seconds_since_last_log':
+                flag_reasons.append("Khoảng cách với giao dịch trước rất ngắn")
+            elif name == 'ProductCategory_enc':
+                flag_reasons.append(f"Danh mục sản phẩm có rủi ro cao")
+            elif name == 'ProviderId_enc':
+                flag_reasons.append(f"Provider có tỷ lệ fraud cao")
+
+    # Base value của RF trên Zindi (~0.2% fraud rate)
+    base_value = round(0.00172, 4)
+
+    return render(request, 'dashboard/transaction_detail.html', {
+        'txn'         : txn,
+        'log'         : log,
+        'alert'       : alert,
+        'flag_reasons': flag_reasons,
+        'base_value'  : base_value,
+    })
+
+
+def models_view(request):
+    # Đọc kết quả từ CSV đã lưu
+    import pandas as pd
+    from django.conf import settings
+
+    csv_path = settings.BASE_DIR.parent / 'fraud_detection_datn' / 'reports' / 'zindi_model_comparison.csv'
+    model_results = []
+
+    if csv_path.exists():
+        df = pd.read_csv(csv_path)
+        type_map = {
+            'Logistic Regression': 'supervised',
+            'Random Forest'      : 'supervised',
+            'XGBoost'            : 'supervised',
+            'MLP'                : 'supervised',
+            'Autoencoder'        : 'unsupervised',
+            'Isolation Forest'   : 'unsupervised',
+        }
+        for _, row in df.iterrows():
+            name = row.get('Model', '')
+            model_results.append({
+                'name'     : name,
+                'type'     : type_map.get(name, 'supervised'),
+                'auc_pr'   : round(float(row.get('AUC-PR', 0)), 4),
+                'auc_roc'  : round(float(row.get('AUC-ROC', 0)), 4),
+                'f1'       : round(float(row.get('F1', 0)), 4),
+                'precision': round(float(row.get('Precision', 0)), 4),
+                'recall'   : round(float(row.get('Recall', 0)), 4),
+                'threshold': row.get('Threshold', 0.5),
+            })
+
+    return render(request, 'dashboard/models.html', {'model_results': model_results})

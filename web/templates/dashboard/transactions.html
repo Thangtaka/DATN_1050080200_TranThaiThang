@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+{% block title %}Giao dịch{% endblock %}
+{% block nav_transactions %}active{% endblock %}
+
+{% block content %}
+<h4 class="mb-4 fw-bold"><i class="bi bi-credit-card me-2 text-primary"></i>Danh Sách Giao Dịch</h4>
+
+<!-- Filter -->
+<div class="card stat-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small">Danh mục</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">Tất cả</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}" {% if request.GET.category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small">Trạng thái</label>
+      <select name="fraud" class="form-select form-select-sm">
+        <option value="">Tất cả</option>
+        <option value="1" {% if request.GET.fraud == "1" %}selected{% endif %}>Fraud thực</option>
+        <option value="0" {% if request.GET.fraud == "0" %}selected{% endif %}>Hợp lệ</option>
+        <option value="flagged" {% if request.GET.fraud == "flagged" %}selected{% endif %}>ML Flagged</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small">Tìm Transaction ID</label>
+      <input type="text" name="q" class="form-control form-control-sm"
+             value="{{ request.GET.q }}" placeholder="TransactionId...">
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-primary btn-sm w-100">Lọc</button>
+    </div>
+    <div class="col-md-2">
+      <a href="{% url 'dashboard:transactions' %}" class="btn btn-outline-secondary btn-sm w-100">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="card stat-card p-3">
+  <div class="d-flex justify-content-between mb-2">
+    <span class="text-muted small">{{ page_obj.paginator.count }} kết quả</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Transaction ID</th>
+          <th>Khách hàng</th>
+          <th>Danh mục</th>
+          <th>Kênh</th>
+          <th>Amount</th>
+          <th>Thời gian</th>
+          <th>ML Prob</th>
+          <th>Kết quả</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in page_obj %}
+        <tr class="{% if tx.fraud_result == 1 %}table-danger{% elif tx.is_flagged %}table-warning{% endif %}">
+          <td>
+            <a href="{% url 'dashboard:transaction_detail' tx.transaction_id %}"
+               style="font-size:.78rem;font-family:monospace;">
+              {{ tx.transaction_id|truncatechars:18 }}
+            </a>
+          </td>
+          <td style="font-size:.82rem;">{{ tx.customer.customer_id }}</td>
+          <td><span class="badge bg-secondary">{{ tx.product_category }}</span></td>
+          <td style="font-size:.82rem;">{{ tx.channel }}</td>
+          <td class="fw-semibold {% if tx.amount < 0 %}text-danger{% endif %}">
+            {{ tx.amount|floatformat:0 }}
+          </td>
+          <td style="font-size:.78rem;">{{ tx.transaction_start_time|date:"d/m/Y H:i" }}</td>
+          <td>
+            {% if tx.fraud_probability is not None %}
+              <span class="badge {% if tx.fraud_probability >= 0.37 %}bg-danger{% elif tx.fraud_probability >= 0.2 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                {{ tx.fraud_probability|floatformat:3 }}
+              </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td>
+            {% if tx.fraud_result == 1 %}
+              <span class="badge badge-fraud">FRAUD</span>
+            {% else %}
+              <span class="badge badge-legit">OK</span>
+            {% endif %}
+            {% if tx.is_flagged and tx.fraud_result == 0 %}
+              <span class="badge bg-warning text-dark" title="False Positive">FP</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-4">Không có dữ liệu</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if page_obj.has_other_pages %}
+  <nav class="mt-2">
+    <ul class="pagination pagination-sm justify-content-end mb-0">
+      {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&{{ request.GET.urlencode }}">«</a></li>
+      {% endif %}
+      {% for i in page_obj.paginator.page_range %}
+        {% if i >= page_obj.number|add:-2 and i <= page_obj.number|add:2 %}
+          <li class="page-item {% if i == page_obj.number %}active{% endif %}">
+            <a class="page-link" href="?page={{ i }}&{{ request.GET.urlencode }}">{{ i }}</a>
+          </li>
+        {% endif %}
+      {% endfor %}
+      {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&{{ request.GET.urlencode }}">»</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

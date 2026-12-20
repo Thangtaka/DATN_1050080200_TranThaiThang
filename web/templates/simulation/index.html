@@ -1,0 +1,327 @@
+{% extends 'base.html' %}
+{% block title %}Simulation{% endblock %}
+{% block nav_simulation %}active{% endblock %}
+
+{% block content %}
+<h4 class="mb-3 fw-bold"><i class="bi bi-play-circle me-2 text-success"></i>Giả Lập Giao Dịch</h4>
+
+<!-- ── Hàng 1: Batch Replay ── -->
+<div class="row g-3 mb-3">
+  <div class="col-12">
+    <div class="card stat-card p-3">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h6 class="fw-semibold mb-0">
+          <i class="bi bi-lightning-charge me-2 text-warning"></i>Batch Replay — training.csv
+        </h6>
+        {% if sim_state %}
+          <span class="badge bg-primary">{{ sim_state.offset }} / {{ sim_state.total }}</span>
+        {% endif %}
+      </div>
+      {% if sim_state %}
+      <div class="progress mb-2" style="height:10px;">
+        <div class="progress-bar bg-success" role="progressbar" style="width:{{ sim_state.progress_pct }}%">
+          {{ sim_state.progress_pct }}%
+        </div>
+      </div>
+      <div class="text-muted small mb-2">Còn lại: {{ sim_state.remaining }} giao dịch</div>
+      {% else %}
+      <div class="text-muted small mb-2">Chưa bắt đầu simulation.</div>
+      {% endif %}
+      <div class="d-flex gap-2 align-items-center flex-wrap">
+        <form method="post" action="{% url 'simulation:batch_run' %}" class="d-flex gap-2 align-items-center">
+          {% csrf_token %}
+          <select name="batch_size" class="form-select form-select-sm" style="width:110px;">
+            <option value="50">50 GD</option>
+            <option value="100" selected>100 GD</option>
+            <option value="200">200 GD</option>
+            <option value="500">500 GD</option>
+            <option value="1000">1,000 GD</option>
+          </select>
+          <button type="submit" class="btn btn-success btn-sm">
+            <i class="bi bi-play-fill me-1"></i>Chạy batch
+          </button>
+        </form>
+        <form method="post" action="{% url 'simulation:batch_reset' %}"
+              onsubmit="return confirm('Reset toàn bộ simulation?')">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Hàng 2: Upload CSV ── -->
+<div class="row g-3 mb-3">
+  <div class="col-12">
+    <div class="card stat-card p-3" style="border-left:4px solid #0d6efd;">
+      <div class="row align-items-center g-3">
+        <div class="col-12 col-md-auto">
+          <h6 class="fw-semibold mb-0">
+            <i class="bi bi-file-earmark-arrow-up me-2 text-primary"></i>Upload CSV của bạn
+          </h6>
+          <div class="text-muted small mt-1">
+            Hỗ trợ <code>training.csv</code> (có <code>FraudResult</code>) hoặc <code>test.csv</code>.
+            Tối đa <strong>500 dòng</strong>/lần.
+          </div>
+        </div>
+        <div class="col-12 col-md">
+          <form method="post" action="{% url 'simulation:upload_csv' %}"
+                enctype="multipart/form-data"
+                class="d-flex gap-2 align-items-center flex-wrap">
+            {% csrf_token %}
+            <input type="file" name="csv_file" accept=".csv"
+                   class="form-control form-control-sm" style="max-width:320px;" required>
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="bi bi-cpu me-1"></i>Phân tích CSV
+            </button>
+          </form>
+          <div class="form-text mt-1" style="font-size:.72rem;">
+            Cột bắt buộc: AccountId, ProductCategory, ProviderId, ChannelId, ProductId, Amount, Value
+          </div>
+        </div>
+        {% if csv_filename %}
+        <div class="col-12 col-md-auto">
+          <div class="p-2 rounded border">
+            <div class="small fw-semibold text-primary mb-1">
+              <i class="bi bi-check-circle-fill me-1"></i>{{ csv_filename }}
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+              <span class="badge bg-secondary">Xử lý: {{ csv_total }}</span>
+              <span class="badge bg-danger">Fraud: {{ csv_fraud }}</span>
+              <span class="badge bg-warning text-dark">Bỏ qua: {{ csv_skipped }}</span>
+              {% if csv_errors %}<span class="badge bg-dark">Lỗi: {{ csv_errors }}</span>{% endif %}
+              {% if csv_accuracy is not None %}
+                <span class="badge bg-success">Accuracy: {{ csv_accuracy }}%</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Bảng kết quả Upload CSV ── -->
+{% if csv_results %}
+<div class="card stat-card p-3 mb-3">
+  <div class="d-flex align-items-center justify-content-between mb-2">
+    <h6 class="fw-semibold mb-0">
+      <i class="bi bi-table me-2 text-primary"></i>
+      Kết quả — <em>{{ csv_filename }}</em>
+      <span class="badge bg-secondary ms-1">{{ csv_total }} dòng</span>
+      <span class="badge bg-danger ms-1">{{ csv_fraud }} fraud</span>
+      {% if csv_accuracy is not None %}
+        <span class="badge bg-success ms-1">Accuracy: {{ csv_accuracy }}%</span>
+      {% endif %}
+    </h6>
+    <small class="text-muted">Tối đa 200 dòng</small>
+  </div>
+  <div class="table-responsive" style="max-height:380px;overflow-y:auto;">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-dark sticky-top">
+        <tr>
+          <th>#</th>
+          <th>Transaction ID</th>
+          <th>Account</th>
+          <th>Danh mục</th>
+          <th>Amount</th>
+          <th>Xác suất</th>
+          <th>Rủi ro</th>
+          <th>Dự đoán</th>
+          {% if csv_has_label %}<th>Nhãn thực</th><th>✓</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in csv_results %}
+        <tr class="{% if r.is_fraud %}table-danger{% endif %}">
+          <td class="text-muted" style="font-size:.72rem;">{{ forloop.counter }}</td>
+          <td style="font-size:.72rem;"><code>{{ r.txn_id|truncatechars:16 }}</code></td>
+          <td style="font-size:.75rem;">{{ r.account|truncatechars:12 }}</td>
+          <td><span class="badge bg-secondary" style="font-size:.65rem;">{{ r.category }}</span></td>
+          <td class="text-end" style="font-size:.8rem;">{{ r.amount|floatformat:0 }}</td>
+          <td>
+            <span class="badge {% if r.prob >= 0.37 %}bg-danger{% elif r.prob >= 0.2 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+              {{ r.prob|floatformat:4 }}
+            </span>
+          </td>
+          <td style="font-size:.72rem;">
+            <span class="badge {% if r.risk == 'critical' %}bg-danger{% elif r.risk == 'high' %}bg-danger bg-opacity-75{% elif r.risk == 'medium' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+              {{ r.risk|upper }}
+            </span>
+          </td>
+          <td>
+            {% if r.is_fraud %}<span class="badge bg-danger">FRAUD</span>
+            {% else %}<span class="badge bg-success">OK</span>{% endif %}
+          </td>
+          {% if csv_has_label %}
+          <td>
+            {% if r.real_label == 1 %}<span class="badge bg-danger">FRAUD</span>
+            {% else %}<span class="badge bg-success">OK</span>{% endif %}
+          </td>
+          <td>
+            {% if r.correct %}<i class="bi bi-check-circle-fill text-success"></i>
+            {% else %}<i class="bi bi-x-circle-fill text-danger"></i>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Hàng 2: Form nhập tay + Kết quả & Log ── -->
+<div class="row g-3">
+
+  <!-- Form nhập tay -->
+  <div class="col-md-5">
+    <div class="card stat-card p-4">
+      <h6 class="fw-semibold mb-3"><i class="bi bi-pencil me-2"></i>Nhập giao dịch thủ công</h6>
+      <form method="post" action="{% url 'simulation:predict' %}">
+        {% csrf_token %}
+        <div class="mb-2">
+          <label class="form-label small">Account ID</label>
+          <select name="account_id" class="form-select form-select-sm">
+            {% for acc in accounts %}<option value="{{ acc.account_id }}">{{ acc.account_id }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small">Danh mục sản phẩm</label>
+          <select name="product_category" class="form-select form-select-sm">
+            {% for cat in categories %}<option value="{{ cat.name }}">{{ cat.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small">Provider</label>
+          <select name="provider_id" class="form-select form-select-sm">
+            {% for p in providers %}<option value="{{ p.provider_id }}">{{ p.provider_id }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small">Channel</label>
+          <select name="channel_id" class="form-select form-select-sm">
+            {% for ch in channels %}<option value="{{ ch.channel_id }}">{{ ch.channel_id }} — {{ ch.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small">Product ID</label>
+          <select name="product_id" class="form-select form-select-sm">
+            {% for prod in products %}<option value="{{ prod.product_id }}">{{ prod.product_id }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small">Amount (UGX)</label>
+            <input type="number" name="amount" class="form-control form-control-sm" value="1000" step="100">
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Value</label>
+            <input type="number" name="value" class="form-control form-control-sm" value="1000" step="100">
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Pricing Strategy</label>
+          <select name="pricing_strategy" class="form-select form-select-sm">
+            <option value="2">2 — Premium</option>
+            <option value="1">1 — Standard</option>
+            <option value="4">4 — Enterprise</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">
+          <i class="bi bi-lightning me-1"></i>Dự đoán ngay
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Kết quả + Log -->
+  <div class="col-md-7">
+
+    {% if result %}
+    <div class="card stat-card p-4 mb-3 border-{% if result.is_fraud %}danger{% else %}success{% endif %}">
+      <h6 class="fw-semibold mb-3">Kết quả dự đoán</h6>
+      <div class="row g-2">
+        <div class="col-6">
+          <div class="bg-light rounded p-3 text-center">
+            <div class="text-muted small">Xác suất gian lận</div>
+            <div class="display-6 fw-bold {% if result.fraud_probability >= 0.5 %}text-danger{% else %}text-success{% endif %}">
+              {{ result.fraud_probability|floatformat:4 }}
+            </div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="bg-light rounded p-3 text-center">
+            <div class="text-muted small">Mức độ rủi ro</div>
+            <div class="display-6 fw-bold risk-{{ result.risk_level }}">
+              {{ result.risk_level|upper }}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-3 p-3 rounded {% if result.is_fraud %}bg-danger bg-opacity-10{% else %}bg-success bg-opacity-10{% endif %}">
+        <i class="bi {% if result.is_fraud %}bi-exclamation-triangle-fill text-danger{% else %}bi-check-circle-fill text-success{% endif %} me-2 fs-5"></i>
+        <strong>
+          {% if result.is_fraud %}CẢNH BÁO: Giao dịch nghi ngờ gian lận!
+          {% else %}Giao dịch có vẻ hợp lệ.{% endif %}
+        </strong>
+        <div class="text-muted small mt-1">Threshold: {{ result.threshold_used }}</div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card stat-card p-3">
+      <h6 class="fw-semibold mb-3">Log dự đoán gần đây</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Transaction ID</th>
+              <th>Category</th>
+              <th>Amount</th>
+              <th>Prob</th>
+              <th>Nhãn thực</th>
+              <th>Dự đoán</th>
+              <th>Latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in recent_logs %}
+            <tr class="{% if log.prediction_label == 1 %}table-danger{% endif %}">
+              <td style="font-size:.75rem;"><code>{{ log.transaction.transaction_id|truncatechars:16 }}</code></td>
+              <td><span class="badge bg-secondary" style="font-size:.7rem;">{{ log.transaction.product_category }}</span></td>
+              <td style="font-size:.82rem;">{{ log.transaction.amount|floatformat:0 }}</td>
+              <td>
+                <span class="badge {% if log.fraud_probability >= 0.5 %}bg-danger{% else %}bg-success{% endif %}">
+                  {{ log.fraud_probability|floatformat:3 }}
+                </span>
+              </td>
+              <td>
+                {% if log.transaction.fraud_result == 1 %}<span class="badge bg-danger">FRAUD</span>
+                {% elif log.transaction.fraud_result == 0 %}<span class="badge bg-success">OK</span>
+                {% else %}<span class="text-muted">—</span>{% endif %}
+              </td>
+              <td>
+                {% if log.prediction_label == 1 %}<span class="badge bg-danger">FRAUD</span>
+                {% else %}<span class="badge bg-success">OK</span>{% endif %}
+              </td>
+              <td style="font-size:.75rem;">{{ log.latency_ms }}ms</td>
+            </tr>
+            {% empty %}
+              <tr><td colspan="7" class="text-center text-muted py-3">Chưa có log</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <a href="{% url 'dashboard:transactions' %}" class="btn btn-sm btn-outline-primary mt-2">
+        Xem tất cả giao dịch →
+      </a>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

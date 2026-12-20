@@ -1,0 +1,11 @@
+pandas==2.1.4
+numpy==1.26.4
+matplotlib==3.8.2
+seaborn==0.13.2
+scikit-learn==1.4.0
+xgboost==2.0.3
+imbalanced-learn==0.12.0
+tensorflow==2.15.0
+shap==0.44.1
+jupyter==1.0.0
+ipykernel==6.29.0

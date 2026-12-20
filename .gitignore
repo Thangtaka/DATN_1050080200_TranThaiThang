@@ -1,0 +1,23 @@
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+Untitled*.ipynb
+.venv/
+venv/
+
+# Dữ liệu và file trung gian lớn (tạo lại bằng notebook 02)
+fraud_detection_datn/data/
+fraud_detection_datn/models/*.npy
+fraud_detection_datn/models/*.h5
+fraud_detection_datn/models/random_forest.pkl
+fraud_detection_datn/models/zindi_submit_ids.csv
+fraud_detection_datn/notebooks_2/notebooks_2/
+
+# Database cục bộ
+web/db.sqlite3
+web/database_dump.sql
+web/database_fixture.json
+
+# Báo cáo
+*.docx

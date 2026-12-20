@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}Cảnh báo Fraud{% endblock %}
+{% block nav_alerts %}active{% endblock %}
+
+{% block content %}
+<h4 class="mb-4 fw-bold"><i class="bi bi-bell me-2 text-warning"></i>Cảnh Báo Gian Lận</h4>
+
+<div class="card stat-card p-3">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Transaction</th>
+          <th>Mức độ</th>
+          <th>Xác suất</th>
+          <th>Trạng thái</th>
+          <th>Lý do</th>
+          <th>Thời gian</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for alert in alerts %}
+        <tr>
+          <td><code style="font-size:.78rem;">{{ alert.transaction.transaction_id|truncatechars:18 }}</code></td>
+          <td>
+            <span class="risk-{{ alert.severity }}">
+              <i class="bi bi-circle-fill me-1" style="font-size:.5rem;"></i>
+              {{ alert.severity|upper }}
+            </span>
+          </td>
+          <td>
+            <span class="badge bg-danger">{{ alert.fraud_probability|floatformat:3 }}</span>
+          </td>
+          <td>
+            {% if alert.status == 'open' %}
+              <span class="badge bg-warning text-dark">Open</span>
+            {% elif alert.status == 'resolved' %}
+              <span class="badge bg-success">Resolved</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ alert.status }}</span>
+            {% endif %}
+          </td>
+          <td style="font-size:.8rem;max-width:200px;" class="text-truncate">
+            {{ alert.alert_reason|default:"—" }}
+          </td>
+          <td style="font-size:.78rem;">{{ alert.created_at|date:"d/m H:i" }}</td>
+          <td>
+            {% if alert.status == 'open' %}
+            <form method="post" action="{% url 'dashboard:resolve_alert' alert.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button class="btn btn-xs btn-outline-success btn-sm py-0 px-2">Resolve</button>
+            </form>
+            <form method="post" action="{% url 'dashboard:false_alarm' alert.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button class="btn btn-xs btn-outline-secondary btn-sm py-0 px-2">False Alarm</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center text-muted py-4">Không có cảnh báo</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

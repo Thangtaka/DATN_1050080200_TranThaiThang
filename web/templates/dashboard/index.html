@@ -1,0 +1,308 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — Fraud Detection{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+
+{% block content %}
+<h4 class="mb-4 fw-bold"><i class="bi bi-speedometer2 me-2 text-primary"></i>Dashboard Tổng Quan</h4>
+
+<!-- ── Stat cards ── -->
+<div class="row g-3 mb-4">
+  <div class="col-md-2">
+    <div class="card stat-card p-3">
+      <div class="text-muted small mb-1"><i class="bi bi-credit-card me-1"></i>Tổng GD</div>
+      <div class="fs-4 fw-bold text-primary">{{ stats.total_tx|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card stat-card p-3">
+      <div class="text-muted small mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Fraud thực</div>
+      <div class="fs-4 fw-bold text-danger">{{ stats.total_fraud|default:0 }}</div>
+      <div style="font-size:.72rem;" class="text-muted">{{ stats.fraud_rate }}%</div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card stat-card p-3">
+      <div class="text-muted small mb-1"><i class="bi bi-robot me-1"></i>ML Detected</div>
+      <div class="fs-4 fw-bold text-warning">{{ stats.total_predicted|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card stat-card p-3">
+      <div class="text-muted small mb-1"><i class="bi bi-bell me-1"></i>Alert mở</div>
+      <div class="fs-4 fw-bold text-danger">{{ stats.open_alerts|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card stat-card p-3">
+      <div class="text-muted small mb-1"><i class="bi bi-people me-1"></i>Khách hàng</div>
+      <div class="fs-4 fw-bold">{{ stats.total_customers|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card stat-card p-3">
+      <div class="text-muted small mb-1"><i class="bi bi-lightning me-1"></i>Avg Latency</div>
+      <div class="fs-4 fw-bold text-success">{{ stats.avg_latency|default:0 }}ms</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 1: Category + Doughnut ── -->
+<div class="row g-3 mb-3">
+  <div class="col-md-8">
+    <div class="card stat-card p-3 h-100">
+      <h6 class="fw-semibold mb-2">Giao dịch theo danh mục sản phẩm</h6>
+      <canvas id="categoryChart" height="160"></canvas>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card stat-card p-3 h-100">
+      <h6 class="fw-semibold mb-2">Tỷ lệ Fraud / Hợp lệ</h6>
+      <canvas id="pieChart" height="160"></canvas>
+      <div class="text-center mt-2" style="font-size:.8rem;">
+        <span class="badge bg-danger me-1">Fraud: {{ stats.total_fraud }}</span>
+        <span class="badge bg-success">Hợp lệ: {{ stats.total_tx|add:"-"|add:stats.total_fraud }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 2: Fraud by Hour + Channel ── -->
+<div class="row g-3 mb-3">
+  <div class="col-md-7">
+    <div class="card stat-card p-3 h-100">
+      <h6 class="fw-semibold mb-2">
+        Fraud rate theo giờ trong ngày
+        <span class="text-muted fw-normal" style="font-size:.75rem;">(line = fraud rate %, bar = tổng GD)</span>
+      </h6>
+      <canvas id="hourChart" height="170"></canvas>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card stat-card p-3 h-100">
+      <h6 class="fw-semibold mb-2">Fraud rate theo kênh thanh toán</h6>
+      <canvas id="channelChart" height="170"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 3: Fraud Probability Distribution ── -->
+<div class="row g-3 mb-3">
+  <div class="col-md-6">
+    <div class="card stat-card p-3">
+      <h6 class="fw-semibold mb-2">
+        Phân phối xác suất fraud (ML model)
+        <span class="text-muted fw-normal" style="font-size:.75rem;">— từ {{ stats.avg_latency|default:0 }}ms avg</span>
+      </h6>
+      <canvas id="probDistChart" height="160"></canvas>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card stat-card p-3">
+      <h6 class="fw-semibold mb-2">Tóm tắt hiệu suất ML</h6>
+      <div class="row g-2 mt-1">
+        <div class="col-6">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.72rem;">Precision (RF)</div>
+            <div class="fw-bold text-primary fs-5">0.7821</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.72rem;">Recall (RF)</div>
+            <div class="fw-bold text-success fs-5">0.9242</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.72rem;">F1-Score</div>
+            <div class="fw-bold text-warning fs-5">0.8472</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.72rem;">AUC-PR</div>
+            <div class="fw-bold text-danger fs-5">0.8814</div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-2 text-muted" style="font-size:.73rem;">
+        Model: Random Forest | Dataset: Zindi training.csv | Threshold: 0.37
+      </div>
+      <a href="{% url 'dashboard:models' %}" class="btn btn-sm btn-outline-primary mt-2 w-100">
+        Xem chi tiết tất cả models →
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- ── Recent transactions ── -->
+<div class="card stat-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h6 class="fw-semibold mb-0">Giao dịch gần đây</h6>
+    <a href="{% url 'dashboard:transactions' %}" class="btn btn-sm btn-outline-primary">Xem tất cả</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Transaction ID</th>
+          <th>Khách hàng</th>
+          <th>Danh mục</th>
+          <th>Amount (UGX)</th>
+          <th>ML Prob</th>
+          <th>Thời gian</th>
+          <th>Nhãn</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in recent_transactions %}
+        <tr class="{% if tx.fraud_result == 1 %}table-danger{% endif %}">
+          <td>
+            <a href="{% url 'dashboard:transaction_detail' tx.transaction_id %}"
+               style="font-size:.8rem;font-family:monospace;">
+              {{ tx.transaction_id|truncatechars:18 }}
+            </a>
+          </td>
+          <td style="font-size:.82rem;">{{ tx.customer.customer_id }}</td>
+          <td><span class="badge bg-secondary">{{ tx.product_category }}</span></td>
+          <td class="{% if tx.amount < 0 %}text-danger{% endif %}">
+            {{ tx.amount|floatformat:0 }}
+          </td>
+          <td>
+            {% if tx.fraud_probability is not None %}
+              <span class="badge {% if tx.fraud_probability >= 0.5 %}bg-danger{% elif tx.fraud_probability >= 0.3 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                {{ tx.fraud_probability|floatformat:3 }}
+              </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td style="font-size:.78rem;">{{ tx.transaction_start_time|date:"d/m H:i" }}</td>
+          <td>
+            {% if tx.fraud_result == 1 %}
+              <span class="badge badge-fraud">FRAUD</span>
+            {% else %}
+              <span class="badge badge-legit">OK</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const BLUE   = 'rgba(66,133,244,.75)';
+const RED    = 'rgba(234,67,53,.85)';
+const GREEN  = '#66bb6a';
+const ORANGE = 'rgba(255,152,0,.8)';
+
+// ── 1. Category stacked bar ──────────────────────────────
+new Chart(document.getElementById('categoryChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ category_labels|safe }},
+    datasets: [
+      { label: 'Hợp lệ', data: {{ category_legit|safe }}, backgroundColor: BLUE },
+      { label: 'Gian lận', data: {{ category_fraud|safe }}, backgroundColor: RED }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { position: 'top' } },
+    scales: { x: { stacked: true }, y: { stacked: true } }
+  }
+});
+
+// ── 2. Doughnut fraud ratio ──────────────────────────────
+new Chart(document.getElementById('pieChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Hợp lệ', 'Gian lận'],
+    datasets: [{ data: [{{ stats.total_tx }} - {{ stats.total_fraud }}, {{ stats.total_fraud }}],
+      backgroundColor: [GREEN, RED], borderWidth: 2 }]
+  },
+  options: { responsive: true, plugins: { legend: { position: 'bottom' } },
+             cutout: '65%' }
+});
+
+// ── 3. Fraud rate by hour (combo) ────────────────────────
+new Chart(document.getElementById('hourChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ hour_labels|safe }},
+    datasets: [
+      {
+        type: 'line', label: 'Fraud rate (%)',
+        data: {{ hour_fraud_rate|safe }},
+        borderColor: RED, backgroundColor: 'rgba(234,67,53,.1)',
+        yAxisID: 'y2', tension: 0.4, fill: true, pointRadius: 3
+      },
+      {
+        type: 'bar', label: 'Tổng GD',
+        data: {{ hour_total|safe }},
+        backgroundColor: 'rgba(66,133,244,.4)',
+        yAxisID: 'y1'
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { position: 'top' } },
+    scales: {
+      y1: { type: 'linear', position: 'left', title: { display: true, text: 'Tổng GD' } },
+      y2: { type: 'linear', position: 'right', title: { display: true, text: 'Fraud rate (%)' },
+            grid: { drawOnChartArea: false } }
+    }
+  }
+});
+
+// ── 4. Channel fraud rate (horizontal bar) ───────────────
+new Chart(document.getElementById('channelChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ channel_labels|safe }},
+    datasets: [{
+      label: 'Fraud rate (%)',
+      data: {{ channel_fraud_pct|safe }},
+      backgroundColor: ORANGE, borderRadius: 4
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: { x: { title: { display: true, text: 'Fraud rate (%)' } } }
+  }
+});
+
+// ── 5. Fraud probability distribution ───────────────────
+new Chart(document.getElementById('probDistChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ hist_labels|safe }},
+    datasets: [{
+      label: 'Số lượng GD',
+      data: {{ hist_values|safe }},
+      backgroundColor: (ctx) => {
+        const val = parseFloat(ctx.chart.data.labels[ctx.dataIndex]);
+        return val >= 0.37 ? RED : BLUE;
+      },
+      borderWidth: 0
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      annotation: {}
+    },
+    scales: {
+      x: { title: { display: true, text: 'Fraud probability' } },
+      y: { title: { display: true, text: 'Số GD' } }
+    }
+  }
+});
+</script>
+{% endblock %}

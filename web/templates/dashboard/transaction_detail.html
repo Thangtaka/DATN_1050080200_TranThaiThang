@@ -1,0 +1,284 @@
+{% extends 'base.html' %}
+{% block title %}Chi tiết — {{ txn.transaction_id }}{% endblock %}
+{% block nav_transactions %}active{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+  <a href="{% url 'dashboard:transactions' %}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <h4 class="fw-bold mb-0">Chi tiết giao dịch</h4>
+  <code class="text-muted fs-6">{{ txn.transaction_id }}</code>
+  {% if txn.fraud_result == 1 %}
+    <span class="badge bg-danger ms-2">FRAUD THỰC</span>
+  {% endif %}
+  {% if log and log.prediction_label == 1 %}
+    <span class="badge bg-warning text-dark ms-1">ML: FLAGGED</span>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+
+  <!-- ── Thông tin giao dịch ── -->
+  <div class="col-md-4">
+    <div class="card stat-card p-4">
+      <h6 class="fw-semibold mb-3"><i class="bi bi-credit-card me-2"></i>Thông tin giao dịch</h6>
+      <table class="table table-sm table-borderless mb-0">
+        <tbody>
+          <tr><td class="text-muted" width="40%">Khách hàng</td>
+              <td><strong>{{ txn.customer.customer_id }}</strong></td></tr>
+          <tr><td class="text-muted">Tài khoản</td>
+              <td>{{ txn.account.account_id }}</td></tr>
+          <tr><td class="text-muted">Danh mục</td>
+              <td><span class="badge bg-secondary">{{ txn.product_category }}</span></td></tr>
+          <tr><td class="text-muted">Sản phẩm</td>
+              <td>{{ txn.product }}</td></tr>
+          <tr><td class="text-muted">Provider</td>
+              <td>{{ txn.provider }}</td></tr>
+          <tr><td class="text-muted">Channel</td>
+              <td>{{ txn.channel }}</td></tr>
+          <tr><td class="text-muted">Amount</td>
+              <td class="fw-bold {% if txn.amount < 0 %}text-danger{% endif %}">
+                {{ txn.amount|floatformat:0 }} UGX</td></tr>
+          <tr><td class="text-muted">Value</td>
+              <td>{{ txn.value|floatformat:0 }} UGX</td></tr>
+          <tr><td class="text-muted">Thời gian</td>
+              <td style="font-size:.82rem;">{{ txn.transaction_start_time|date:"d/m/Y H:i:s" }}</td></tr>
+          <tr><td class="text-muted">Nhãn thực</td>
+              <td>
+                {% if txn.fraud_result == 1 %}
+                  <span class="badge bg-danger">FRAUD</span>
+                {% elif txn.fraud_result == 0 %}
+                  <span class="badge bg-success">HỢP LỆ</span>
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    {% if alert %}
+    <div class="card stat-card p-3 mt-3 border-{% if alert.severity == 'critical' %}danger{% else %}warning{% endif %}">
+      <h6 class="fw-semibold mb-2"><i class="bi bi-bell-fill text-warning me-2"></i>Cảnh báo</h6>
+      <div class="d-flex gap-2 mb-2">
+        <span class="badge risk-{{ alert.severity }}">{{ alert.severity|upper }}</span>
+        <span class="badge {% if alert.status == 'open' %}bg-warning text-dark{% elif alert.status == 'resolved' %}bg-success{% else %}bg-secondary{% endif %}">
+          {{ alert.status }}
+        </span>
+      </div>
+      <div class="text-muted small mb-2">{{ alert.alert_reason }}</div>
+      {% if alert.status == 'open' %}
+      <div class="d-flex gap-2">
+        <form method="post" action="{% url 'dashboard:resolve_alert' alert.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-success">Resolve</button>
+        </form>
+        <form method="post" action="{% url 'dashboard:false_alarm' alert.pk %}">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-secondary">False Alarm</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- ── ML Result + SHAP ── -->
+  <div class="col-md-8">
+    {% if log %}
+
+    <!-- Kết quả predict -->
+    <div class="card stat-card p-4 mb-3">
+      <h6 class="fw-semibold mb-3"><i class="bi bi-cpu me-2"></i>Kết quả dự đoán ML</h6>
+      <div class="row g-2 mb-3">
+        <div class="col-3">
+          <div class="bg-light rounded p-3 text-center">
+            <div class="text-muted small">Xác suất fraud</div>
+            <div class="fw-bold fs-3 {% if log.fraud_probability >= log.threshold_used %}text-danger{% else %}text-success{% endif %}">
+              {{ log.fraud_probability|floatformat:4 }}
+            </div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="bg-light rounded p-3 text-center">
+            <div class="text-muted small">Threshold</div>
+            <div class="fw-bold fs-4">{{ log.threshold_used }}</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="bg-light rounded p-3 text-center">
+            <div class="text-muted small">Dự đoán</div>
+            <div class="fw-bold fs-5 {% if log.prediction_label == 1 %}text-danger{% else %}text-success{% endif %}">
+              {% if log.prediction_label == 1 %}FRAUD{% else %}HỢP LỆ{% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="bg-light rounded p-3 text-center">
+            <div class="text-muted small">Latency</div>
+            <div class="fw-bold fs-5">{{ log.latency_ms }}ms</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kết quả đúng/sai -->
+      {% if txn.fraud_result is not None %}
+      <div class="p-2 rounded mb-2
+        {% if log.prediction_label == txn.fraud_result %}bg-success bg-opacity-10{% else %}bg-warning bg-opacity-10{% endif %}">
+        <small>
+          {% if log.prediction_label == 1 and txn.fraud_result == 1 %}
+            <i class="bi bi-check-circle-fill text-success me-1"></i> True Positive — Phát hiện đúng fraud
+          {% elif log.prediction_label == 0 and txn.fraud_result == 0 %}
+            <i class="bi bi-check-circle-fill text-success me-1"></i> True Negative — Phán đoán đúng hợp lệ
+          {% elif log.prediction_label == 1 and txn.fraud_result == 0 %}
+            <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i> False Positive — Báo nhầm (giao dịch hợp lệ)
+          {% elif log.prediction_label == 0 and txn.fraud_result == 1 %}
+            <i class="bi bi-x-circle-fill text-danger me-1"></i> False Negative — Bỏ sót fraud!
+          {% endif %}
+        </small>
+      </div>
+      {% endif %}
+
+      <!-- Lý do gắn cờ -->
+      {% if flag_reasons %}
+      <div class="alert alert-danger py-2 mb-2" style="font-size:.82rem;">
+        <strong><i class="bi bi-flag-fill me-1"></i>Lý do gắn cờ:</strong>
+        <ul class="mb-0 mt-1 ps-3">
+          {% for reason in flag_reasons %}
+            <li>{{ reason }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <div class="text-muted small">
+        Model: <strong>{{ log.model_name }}</strong> v{{ log.model_version }}
+      </div>
+    </div>
+
+    <!-- SHAP Explanation -->
+    {% if log.top_shap_features %}
+    <div class="card stat-card p-4">
+      <h6 class="fw-semibold mb-1">
+        <i class="bi bi-bar-chart-steps me-2 text-primary"></i>SHAP — Giải thích quyết định
+      </h6>
+      <div class="text-muted small mb-3">
+        Màu đỏ = tăng xác suất fraud &nbsp;|&nbsp; Màu xanh = giảm xác suất fraud
+      </div>
+
+      <!-- Force bar chart -->
+      <canvas id="shapChart" height="220"></canvas>
+
+      <!-- Chi tiết dạng bảng -->
+      <div class="mt-3">
+        <table class="table table-sm table-hover">
+          <thead class="table-light">
+            <tr>
+              <th>Feature</th>
+              <th>Giá trị thực</th>
+              <th>SHAP value</th>
+              <th>Tác động</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for feat in log.top_shap_features %}
+            <tr>
+              <td><code style="font-size:.8rem;">{{ feat.feature }}</code></td>
+              <td style="font-size:.82rem;">{{ feat.value }}</td>
+              <td>
+                <span class="badge {% if feat.shap > 0 %}bg-danger{% else %}bg-success{% endif %}">
+                  {% if feat.shap > 0 %}+{% endif %}{{ feat.shap }}
+                </span>
+              </td>
+              <td>
+                <div class="progress" style="height:8px;min-width:80px;">
+                  {% if feat.shap > 0 %}
+                  <div class="progress-bar bg-danger" style="width:{{ feat.shap|floatformat:2|add:'0' }}%;margin-left:50%;max-width:50%;"></div>
+                  {% else %}
+                  <div class="progress-bar bg-success" style="width:{{ feat.shap|floatformat:2 }}%;margin-left:50%;max-width:50%;transform:translateX(-100%);"></div>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="alert alert-light border mt-2 mb-0" style="font-size:.8rem;">
+        <strong>Đọc kết quả:</strong>
+        Xác suất cơ sở (base value) của model là ~{{ base_value|default:"0.002" }}.
+        Các features màu đỏ đẩy xác suất lên <strong>{{ log.fraud_probability|floatformat:4 }}</strong>.
+        Model dùng threshold <strong>{{ log.threshold_used }}</strong> để quyết định FRAUD/HỢP LỆ.
+      </div>
+    </div>
+    {% else %}
+    <div class="card stat-card p-3">
+      <div class="text-center text-muted py-2">
+        <i class="bi bi-bar-chart-steps me-2"></i>
+        SHAP chưa có — chạy simulation lại để tạo log mới với SHAP.
+      </div>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div class="card stat-card p-4">
+      <div class="text-center text-muted py-4">
+        <i class="bi bi-cpu fs-2 mb-2 d-block"></i>
+        Giao dịch này chưa được dự đoán bởi ML model.
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if log and log.top_shap_features %}
+<script>
+const shapData = {{ log.top_shap_features|safe }};
+const labels   = shapData.map(d => d.feature);
+const values   = shapData.map(d => d.shap);
+const colors   = values.map(v => v > 0
+  ? 'rgba(234,67,53,.85)'
+  : 'rgba(66,133,244,.85)'
+);
+
+new Chart(document.getElementById('shapChart'), {
+  type: 'bar',
+  data: {
+    labels,
+    datasets: [{
+      label: 'SHAP value',
+      data: values,
+      backgroundColor: colors,
+      borderRadius: 4,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: ctx => {
+            const v = ctx.raw;
+            return ` SHAP: ${v > 0 ? '+' : ''}${v.toFixed(4)}  →  ${v > 0 ? '↑ tăng fraud' : '↓ giảm fraud'}`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        title: { display: true, text: 'SHAP value (tác động đến xác suất fraud)' },
+        grid: { color: ctx => ctx.tick.value === 0 ? '#999' : '#eee' }
+      },
+      y: { ticks: { font: { family: 'monospace', size: 11 } } }
+    }
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

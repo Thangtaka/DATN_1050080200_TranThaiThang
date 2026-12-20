@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}ML Models{% endblock %}
+{% block nav_models %}active{% endblock %}
+
+{% block content %}
+<h4 class="mb-4 fw-bold"><i class="bi bi-cpu me-2 text-primary"></i>Kết Quả Các Mô Hình ML</h4>
+
+<div class="row g-3">
+  {% for m in model_results %}
+  <div class="col-md-6 col-lg-4">
+    <div class="card stat-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <h6 class="fw-bold mb-0">{{ m.name }}</h6>
+        <span class="badge {% if m.type == 'supervised' %}bg-primary{% else %}bg-secondary{% endif %}">
+          {{ m.type }}
+        </span>
+      </div>
+      <div class="row g-2 mt-1">
+        <div class="col-6">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.7rem;">AUC-PR</div>
+            <div class="fw-bold {% if m.auc_pr >= 0.7 %}text-success{% elif m.auc_pr >= 0.5 %}text-warning{% else %}text-danger{% endif %}">
+              {{ m.auc_pr }}
+            </div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.7rem;">AUC-ROC</div>
+            <div class="fw-bold">{{ m.auc_roc }}</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.7rem;">F1</div>
+            <div class="fw-semibold">{{ m.f1 }}</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.7rem;">Precision</div>
+            <div class="fw-semibold">{{ m.precision }}</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-light rounded p-2 text-center">
+            <div class="text-muted" style="font-size:.7rem;">Recall</div>
+            <div class="fw-semibold">{{ m.recall }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-2 text-muted" style="font-size:.75rem;">
+        Threshold: <strong>{{ m.threshold }}</strong>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
