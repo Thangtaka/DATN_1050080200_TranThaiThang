@@ -1,10 +1,31 @@
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-fraud-detection-datn-2026'
-DEBUG = True
-ALLOWED_HOSTS = ['*']
+
+def _env_bool(name, default):
+    return os.environ.get(name, str(default)).strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+# Cấu hình qua biến môi trường; giá trị mặc định chỉ dành cho chạy demo trên máy cá nhân.
+#   DJANGO_SECRET_KEY      khóa bí mật (bắt buộc đặt khi DEBUG=False)
+#   DJANGO_DEBUG           True/False (mặc định True)
+#   DJANGO_ALLOWED_HOSTS   danh sách host, cách nhau bởi dấu phẩy
+#   FRAUD_REQUIRE_LOGIN    True để bắt buộc đăng nhập mọi trang và API (mặc định False)
+DEBUG = _env_bool('DJANGO_DEBUG', True)
+
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise RuntimeError('Cần đặt biến môi trường DJANGO_SECRET_KEY khi DJANGO_DEBUG=False')
+    SECRET_KEY = 'django-insecure-dev-only-fraud-detection-datn'
+
+_hosts = os.environ.get('DJANGO_ALLOWED_HOSTS', '*' if DEBUG else 'localhost,127.0.0.1')
+ALLOWED_HOSTS = [h.strip() for h in _hosts.split(',') if h.strip()]
+
+REQUIRE_LOGIN = _env_bool('FRAUD_REQUIRE_LOGIN', False)
+LOGIN_URL = '/admin/login/'
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -26,6 +47,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'fraud_system.middleware.LoginRequiredMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 

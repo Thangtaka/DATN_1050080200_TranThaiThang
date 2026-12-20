@@ -141,6 +141,8 @@ def resolve_alert(request, pk):
         alert = get_object_or_404(FraudAlert, pk=pk)
         alert.status      = 'resolved'
         alert.reviewed_at = timezone.now()
+        if request.user.is_authenticated:
+            alert.reviewed_by = request.user
         alert.save()
         messages.success(request, f'Alert #{pk} đã được resolve.')
     return redirect('dashboard:alerts')
@@ -151,6 +153,8 @@ def false_alarm(request, pk):
         alert = get_object_or_404(FraudAlert, pk=pk)
         alert.status      = 'false_alarm'
         alert.reviewed_at = timezone.now()
+        if request.user.is_authenticated:
+            alert.reviewed_by = request.user
         alert.save()
         messages.info(request, f'Alert #{pk} đã đánh dấu False Alarm.')
     return redirect('dashboard:alerts')

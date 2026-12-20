@@ -1,7 +1,12 @@
 """
-ML Engine — load models đã train và predict giao dịch mới
-Dùng Zindi models (zindi_xgboost.json, zindi_scaler.pkl, ...)
-Feature hành vi lấy từ lịch sử Transaction trong DB (chỉ quá khứ).
+ML Engine — load models đã train và predict giao dịch mới.
+
+Mô hình triển khai: Random Forest (zindi_random_forest.pkl) + scaler, encoder,
+cap_bounds và ngưỡng trong zindi_rf_config.pkl.
+Feature hành vi lấy từ lịch sử Transaction trong DB (chỉ quá khứ) và phải tính
+ĐÚNG như add_history_features() trong notebook 02_preprocessing_zindi:
+  - amount_sum_24h          = tổng |amount| các giao dịch trước đó trong 24h
+  - amount_vs_account_mean  = |amount| / (trung bình |amount| các giao dịch trước + 1)
 """
 import math
 import pickle
@@ -11,6 +16,7 @@ import numpy as np
 import pandas as pd
 from django.conf import settings
 from django.db.models import Avg, Sum
+from django.db.models.functions import Abs
 
 ML_DIR = settings.ML_MODELS_DIR
 
@@ -57,12 +63,16 @@ class FraudPredictor:
 
     def _history_features(self, row: dict, dt, amount_abs: float) -> dict:
         """Past-only velocity features from DB; zeros if no history."""
-        import pytz
-        # Đảm bảo dt luôn naive UTC để so sánh với DB (USE_TZ=True → DB lưu UTC)
-        if hasattr(dt, 'tzinfo') and dt.tzinfo is not None:
-            dt_naive = dt.astimezone(pytz.utc).replace(tzinfo=None)
+        from datetime import timezone as dt_tz
+        # Truy vấn DB bằng datetime CÓ múi giờ UTC. Với USE_TZ=True, Django hiểu
+        # datetime "naive" theo TIME_ZONE (Asia/Ho_Chi_Minh, UTC+7) nên cửa sổ
+        # lịch sử sẽ bị lệch 7 giờ. Thời gian naive được coi là UTC như dữ liệu gốc.
+        if hasattr(dt, 'to_pydatetime'):
+            dt = dt.to_pydatetime()
+        if dt.tzinfo is None:
+            dt_utc = dt.replace(tzinfo=dt_tz.utc)
         else:
-            dt_naive = dt
+            dt_utc = dt.astimezone(dt_tz.utc)
         empty = {
             'account_tx_so_far': 0,
             'customer_tx_so_far': 0,
@@ -79,11 +89,11 @@ class FraudPredictor:
 
         acc_qs = Transaction.objects.filter(
             account__account_id=row.get('account_id'),
-            transaction_start_time__lt=dt_naive,
+            transaction_start_time__lt=dt_utc,
         )
         cust_qs = Transaction.objects.filter(
             customer__customer_id=row.get('customer_id'),
-            transaction_start_time__lt=dt_naive,
+            transaction_start_time__lt=dt_utc,
         )
 
         account_tx_so_far = acc_qs.count()
@@ -92,24 +102,26 @@ class FraudPredictor:
         last = acc_qs.order_by('-transaction_start_time').first()
         if last is not None:
             last_dt = last.transaction_start_time
-            # Normalize last_dt to naive for subtraction
-            if hasattr(last_dt, 'tzinfo') and last_dt.tzinfo is not None:
-                last_dt = last_dt.replace(tzinfo=None)
-            seconds = max((dt_naive - last_dt).total_seconds(), 0)
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=dt_tz.utc)
+            seconds = max((dt_utc - last_dt).total_seconds(), 0)
         else:
             seconds = 7 * 24 * 3600
 
         from datetime import timedelta
-        since_1h  = dt_naive - timedelta(hours=1)
-        since_24h = dt_naive - timedelta(hours=24)
+        since_1h  = dt_utc - timedelta(hours=1)
+        since_24h = dt_utc - timedelta(hours=24)
         tx_count_1h  = acc_qs.filter(transaction_start_time__gte=since_1h).count()
         last_24h     = acc_qs.filter(transaction_start_time__gte=since_24h)
         tx_count_24h = last_24h.count()
-        sum_24h      = last_24h.aggregate(s=Sum('amount'))['s']
-        sum_24h_abs  = float(abs(sum_24h)) if sum_24h is not None else 0.0
+        # Tổng/trung bình của |amount| (không phải |tổng|): giao dịch hoàn tiền
+        # có amount âm, lấy trị tuyệt đối sau khi cộng làm các giá trị triệt tiêu
+        # nhau và lệch với cách tính lúc huấn luyện.
+        sum_24h_abs = last_24h.aggregate(s=Sum(Abs('amount')))['s']
+        sum_24h_abs = float(sum_24h_abs) if sum_24h_abs is not None else 0.0
 
-        mean_amt = acc_qs.aggregate(m=Avg('amount'))['m']
-        mean_abs = float(abs(mean_amt)) if mean_amt is not None else 0.0
+        mean_abs = acc_qs.aggregate(m=Avg(Abs('amount')))['m']
+        mean_abs = float(mean_abs) if mean_abs is not None else 0.0
 
         return {
             'account_tx_so_far': account_tx_so_far,

@@ -39,6 +39,25 @@ web/
 
 Ứng dụng web dùng Random Forest (ngưỡng 0.37).
 
+### Đánh giá trên tập test độc lập
+
+Bảng trên chọn ngưỡng và báo cáo trên cùng một tập validation nên có thể hơi lạc quan.
+`fraud_detection_datn/scripts/holdout_evaluation.py` chia lại theo thời gian **70% train / 15% validation / 15% test**,
+chọn ngưỡng trên validation và chỉ báo cáo trên test (50 giao dịch gian lận, 01/02–13/02/2019), kèm khoảng tin cậy 95% bằng bootstrap:
+
+| Mô hình | Ngưỡng | Precision | Recall | F1 (CI 95%) | AUC-PR (CI 95%) |
+|---|---|---|---|---|---|
+| **Random Forest** | 0.52 | 0.911 | 0.820 | 0.863 (0.79–0.93) | **0.940** (0.87–0.99) |
+| Logistic Regression | 0.98 | 0.833 | 1.000 | **0.909** (0.85–0.96) | 0.907 (0.84–0.97) |
+| XGBoost | 0.11 | 0.505 | 1.000 | 0.671 (0.61–0.73) | 0.562 (0.47–0.71) |
+
+Random Forest vẫn có AUC-PR cao nhất trên dữ liệu chưa từng thấy; Logistic Regression đạt F1 cao hơn ở ngưỡng đã chọn.
+Chi tiết: [`fraud_detection_datn/reports/holdout_results.md`](fraud_detection_datn/reports/holdout_results.md).
+
+```bash
+python fraud_detection_datn/scripts/holdout_evaluation.py --data fraud_detection_datn/data/training.csv
+```
+
 ## Cài đặt và chạy
 
 ```bash
@@ -60,9 +79,27 @@ python manage.py runserver
 ```
 Mở http://127.0.0.1:8000
 
+## Kiểm thử
+
+```bash
+cd web
+python manage.py test
+```
+Gồm kiểm tra validate input của API, bắt buộc đăng nhập, và kiểm tra **đặc trưng hành vi tính trên web khớp với lúc huấn luyện**
+(so với `fraud_detection_datn/src/features.py`, bản sao nguyên văn hàm trong notebook 02).
+
+## Cấu hình (biến môi trường)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DJANGO_DEBUG` | `True` | Đặt `False` khi triển khai thật |
+| `DJANGO_SECRET_KEY` | khóa dev | Bắt buộc khi `DJANGO_DEBUG=False` |
+| `DJANGO_ALLOWED_HOSTS` | `*` (khi DEBUG) | Danh sách host, cách nhau dấu phẩy |
+| `FRAUD_REQUIRE_LOGIN` | `False` | `True` để bắt buộc đăng nhập mọi trang và API (đăng nhập qua `/admin/login/`) |
+
 ## API
 - `POST /api/predict/` — body JSON: `account_id, product_category, provider_id, channel_id, product_id, amount, value[, pricing_strategy, customer_id]`
 - `GET /api/stats/`
 - `GET /api/recent/?limit=10`
 
-> Lưu ý: cấu hình hiện tại (`DEBUG=True`, `SECRET_KEY` trong code, chưa có đăng nhập) chỉ dành cho môi trường demo.
+Input sai (thiếu trường, số không hợp lệ, `value` âm) trả về `400` kèm `details` cho từng trường.
