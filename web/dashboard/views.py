@@ -242,4 +242,17 @@ def models_view(request):
                 'threshold': row.get('Threshold', 0.5),
             })
 
-    return render(request, 'dashboard/models.html', {'model_results': model_results})
+    # Kết quả kiểm tra lại trên tập test độc lập (scripts/holdout_evaluation.py)
+    holdout = None
+    holdout_path = csv_path.parent / 'holdout_results.json'
+    if holdout_path.exists():
+        import json
+        try:
+            holdout = json.loads(holdout_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            holdout = None
+
+    return render(request, 'dashboard/models.html', {
+        'model_results': model_results,
+        'holdout'      : holdout,
+    })
