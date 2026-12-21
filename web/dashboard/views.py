@@ -98,7 +98,54 @@ def index(request):
         'hist_labels'        : hist_labels,
         'hist_values'        : hist_values,
         'recent_transactions': recent_transactions,
+        'rf_metrics'         : _rf_offline_metrics(),
+        'live_metrics'       : _live_metrics(),
     })
+
+
+RF_DEFAULT_METRICS = {'precision': 0.7821, 'recall': 0.9242, 'f1': 0.8472,
+                      'auc_pr': 0.8814, 'threshold': 0.37}
+
+
+def _rf_offline_metrics():
+    """Chỉ số Random Forest từ reports/zindi_model_comparison.csv (kết quả notebook)."""
+    from django.conf import settings
+    path = settings.BASE_DIR.parent / 'fraud_detection_datn' / 'reports' / 'zindi_model_comparison.csv'
+    try:
+        with open(path, encoding='utf-8') as f:
+            for row in csv.DictReader(f):
+                if row.get('Model') == 'Random Forest':
+                    return {'precision': float(row['Precision']), 'recall': float(row['Recall']),
+                            'f1': float(row['F1']), 'auc_pr': float(row['AUC-PR']),
+                            'threshold': float(row['Threshold'])}
+    except (OSError, KeyError, ValueError):
+        pass
+    return RF_DEFAULT_METRICS
+
+
+def _live_metrics():
+    """Hiệu suất thực tế trên các giao dịch trong DB vừa có nhãn thật vừa đã được dự đoán."""
+    qs = Transaction.objects.filter(fraud_result__isnull=False, fraud_probability__isnull=False)
+    agg = qs.aggregate(
+        n=Count('pk'),
+        tp=Count('pk', filter=Q(is_flagged=True, fraud_result=1)),
+        fp=Count('pk', filter=Q(is_flagged=True, fraud_result=0)),
+        fn=Count('pk', filter=Q(is_flagged=False, fraud_result=1)),
+    )
+    if not agg['n']:
+        return None
+    tp, fp, fn = agg['tp'], agg['fp'], agg['fn']
+    agg['precision'] = round(tp / (tp + fp), 4) if tp + fp else None
+    agg['recall'] = round(tp / (tp + fn), 4) if tp + fn else None
+    return agg
+
+
+def _querystring_without_page(request):
+    """Tham số lọc hiện tại (bỏ 'page') để gắn vào link phân trang.
+    Nếu giữ cả 'page' cũ, QueryDict.get() lấy giá trị cuối nên trang không đổi."""
+    params = request.GET.copy()
+    params.pop('page', None)
+    return params.urlencode()
 
 
 def transactions(request):
@@ -126,14 +173,36 @@ def transactions(request):
     categories = ProductCategory.objects.values_list('name', flat=True)
 
     return render(request, 'dashboard/transactions.html', {
-        'page_obj'  : page_obj,
-        'categories': categories,
+        'page_obj'   : page_obj,
+        'categories' : categories,
+        'querystring': _querystring_without_page(request),
     })
 
 
 def alerts(request):
     alerts_qs = FraudAlert.objects.select_related('transaction').order_by('-created_at')
-    return render(request, 'dashboard/alerts.html', {'alerts': alerts_qs})
+
+    status = request.GET.get('status', '')
+    if status in ('open', 'resolved', 'false_alarm'):
+        alerts_qs = alerts_qs.filter(status=status)
+    else:
+        status = ''
+
+    counts = dict(FraudAlert.objects.values_list('status').annotate(n=Count('pk')))
+    page_obj = Paginator(alerts_qs, 50).get_page(request.GET.get('page'))
+
+    return render(request, 'dashboard/alerts.html', {
+        'alerts'       : page_obj,
+        'page_obj'     : page_obj,
+        'status'       : status,
+        'status_counts': {
+            'all'        : sum(counts.values()),
+            'open'       : counts.get('open', 0),
+            'resolved'   : counts.get('resolved', 0),
+            'false_alarm': counts.get('false_alarm', 0),
+        },
+        'querystring'  : _querystring_without_page(request),
+    })
 
 
 def resolve_alert(request, pk):

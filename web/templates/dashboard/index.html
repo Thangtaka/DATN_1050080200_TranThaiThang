@@ -103,31 +103,40 @@
         <div class="col-6">
           <div class="bg-light rounded p-2 text-center">
             <div class="text-muted" style="font-size:.72rem;">Precision (RF)</div>
-            <div class="fw-bold text-primary fs-5">0.7821</div>
+            <div class="fw-bold text-primary fs-5">{{ rf_metrics.precision|floatformat:4 }}</div>
           </div>
         </div>
         <div class="col-6">
           <div class="bg-light rounded p-2 text-center">
             <div class="text-muted" style="font-size:.72rem;">Recall (RF)</div>
-            <div class="fw-bold text-success fs-5">0.9242</div>
+            <div class="fw-bold text-success fs-5">{{ rf_metrics.recall|floatformat:4 }}</div>
           </div>
         </div>
         <div class="col-6">
           <div class="bg-light rounded p-2 text-center">
             <div class="text-muted" style="font-size:.72rem;">F1-Score</div>
-            <div class="fw-bold text-warning fs-5">0.8472</div>
+            <div class="fw-bold text-warning fs-5">{{ rf_metrics.f1|floatformat:4 }}</div>
           </div>
         </div>
         <div class="col-6">
           <div class="bg-light rounded p-2 text-center">
             <div class="text-muted" style="font-size:.72rem;">AUC-PR</div>
-            <div class="fw-bold text-danger fs-5">0.8814</div>
+            <div class="fw-bold text-danger fs-5">{{ rf_metrics.auc_pr|floatformat:4 }}</div>
           </div>
         </div>
       </div>
       <div class="mt-2 text-muted" style="font-size:.73rem;">
-        Model: Random Forest | Dataset: Zindi training.csv | Threshold: 0.37
+        Model: Random Forest | Dataset: Zindi training.csv | Threshold: {{ rf_metrics.threshold }}
       </div>
+      {% if live_metrics %}
+      <div class="mt-2 p-2 rounded border" style="font-size:.78rem;">
+        <div class="fw-semibold mb-1">Trên dữ liệu trong hệ thống</div>
+        {{ live_metrics.n }} giao dịch có nhãn đã được dự đoán —
+        Precision <strong>{{ live_metrics.precision|default_if_none:"—" }}</strong>,
+        Recall <strong>{{ live_metrics.recall|default_if_none:"—" }}</strong>
+        <span class="text-muted">(TP {{ live_metrics.tp }} / FP {{ live_metrics.fp }} / FN {{ live_metrics.fn }})</span>
+      </div>
+      {% endif %}
       <a href="{% url 'dashboard:models' %}" class="btn btn-sm btn-outline-primary mt-2 w-100">
         Xem chi tiết tất cả models →
       </a>

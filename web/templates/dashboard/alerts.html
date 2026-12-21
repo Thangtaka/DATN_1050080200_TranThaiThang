@@ -6,6 +6,12 @@
 <h4 class="mb-4 fw-bold"><i class="bi bi-bell me-2 text-warning"></i>Cảnh Báo Gian Lận</h4>
 
 <div class="card stat-card p-3">
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="?" class="btn btn-sm {% if not status %}btn-primary{% else %}btn-outline-primary{% endif %}">Tất cả ({{ status_counts.all }})</a>
+    <a href="?status=open" class="btn btn-sm {% if status == 'open' %}btn-warning{% else %}btn-outline-warning{% endif %}">Open ({{ status_counts.open }})</a>
+    <a href="?status=resolved" class="btn btn-sm {% if status == 'resolved' %}btn-success{% else %}btn-outline-success{% endif %}">Resolved ({{ status_counts.resolved }})</a>
+    <a href="?status=false_alarm" class="btn btn-sm {% if status == 'false_alarm' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">False alarm ({{ status_counts.false_alarm }})</a>
+  </div>
   <div class="table-responsive">
     <table class="table table-sm table-hover align-middle">
       <thead class="table-light">
@@ -64,5 +70,6 @@
       </tbody>
     </table>
   </div>
+  {% include 'dashboard/_pagination.html' %}
 </div>
 {% endblock %}
