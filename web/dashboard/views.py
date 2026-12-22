@@ -22,11 +22,30 @@ def index(request):
     # ── Biểu đồ 1: Giao dịch theo danh mục (stacked bar) ──
     cats = Transaction.objects.values('product_category__name').annotate(
         legit=Count('pk', filter=Q(fraud_result=0)),
-        fraud=Count('pk', filter=Q(fraud_result=1))
+        fraud=Count('pk', filter=Q(fraud_result=1)),
+        flagged=Count('pk', filter=Q(is_flagged=True)),
     ).order_by('product_category__name')
     category_labels = json.dumps([c['product_category__name'] or 'N/A' for c in cats])
     category_legit  = json.dumps([c['legit'] for c in cats])
     category_fraud  = json.dumps([c['fraud'] for c in cats])
+
+    # Bảng tỷ lệ gian lận theo danh mục (cột đỏ trên biểu đồ quá nhỏ để nhìn thấy)
+    category_table = []
+    for c in cats:
+        total = c['legit'] + c['fraud']
+        if not total:
+            continue
+        category_table.append({
+            'name'   : c['product_category__name'] or 'N/A',
+            'total'  : total,
+            'fraud'  : c['fraud'],
+            'flagged': c['flagged'],
+            'rate'   : round(c['fraud'] / total * 100, 2),
+        })
+    category_table.sort(key=lambda r: (-r['rate'], -r['total']))
+    max_rate = max((r['rate'] for r in category_table), default=0) or 1
+    for r in category_table:
+        r['bar'] = round(r['rate'] / max_rate * 100)
 
     # ── Biểu đồ 2: Fraud rate theo giờ trong ngày (line) ──
     from django.db.models.functions import ExtractHour
@@ -98,6 +117,7 @@ def index(request):
         'hist_labels'        : hist_labels,
         'hist_values'        : hist_values,
         'recent_transactions': recent_transactions,
+        'category_table'     : category_table,
         'rf_metrics'         : _rf_offline_metrics(),
         'live_metrics'       : _live_metrics(),
     })
