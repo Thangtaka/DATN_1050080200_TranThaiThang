@@ -110,6 +110,15 @@ class RoleAccessTest(TestCase):
         self.assertEqual(get(reviewer)['results'][0]['account_id'], 'AccountId_T')
 
 
+class DefaultSettingTest(TestCase):
+    def test_login_required_by_default(self):
+        from django.conf import settings
+        self.assertTrue(settings.REQUIRE_LOGIN)
+        r = self.client.get('/')
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r.url.startswith('/accounts/login/'))
+
+
 class RoleCommandTest(TestCase):
     def test_setup_roles_is_idempotent_and_assign_role_works(self):
         from django.contrib.auth.models import Group

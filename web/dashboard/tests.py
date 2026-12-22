@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone as dt_tz
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from .models import Account, Customer, FraudAlert, Transaction
 
@@ -16,6 +16,7 @@ def make_transactions(n, **extra):
         transaction_start_time=T0 + timedelta(minutes=start + i), **extra) for i in range(n)]
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class PaginationTest(TestCase):
     def test_page_links_do_not_repeat_old_page(self):
         make_transactions(120, fraud_result=0)
@@ -26,6 +27,7 @@ class PaginationTest(TestCase):
         self.assertNotContains(r, 'page=2&page')
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class AlertsPageTest(TestCase):
     def test_status_filter_and_counts(self):
         txns = make_transactions(3)
@@ -36,6 +38,7 @@ class AlertsPageTest(TestCase):
         self.assertEqual(r.context['status_counts'], {'all': 3, 'open': 2, 'resolved': 1, 'false_alarm': 0})
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class DashboardMetricsTest(TestCase):
     def test_live_metrics_from_labelled_predictions(self):
         make_transactions(2, fraud_result=1, fraud_probability=0.9, is_flagged=True)   # TP

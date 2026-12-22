@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone as dt_tz
 import numpy as np
 import pandas as pd
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from dashboard.models import Account, Customer, Transaction
 from ml_engine.predictor import predictor
@@ -25,6 +25,7 @@ HISTORY = [(60 * 30, 5000), (60 * 20, -2000), (60 * 5, 1000), (45, 20000), (10, 
 NEW_AMOUNT = 150000
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class HistoryFeatureParityTest(TestCase):
     def setUp(self):
         cust = Customer.objects.create(customer_id='CustomerId_T')

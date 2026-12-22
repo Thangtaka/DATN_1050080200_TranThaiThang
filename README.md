@@ -74,7 +74,7 @@ cd web
 python manage.py migrate
 python manage.py seed_data --limit 5000      # nạp dữ liệu từ training.csv
 python manage.py predict_existing --limit 500
-python manage.py createsuperuser             # tuỳ chọn
+python manage.py setup_roles --demo-password <mật khẩu>   # tạo vai trò + 3 tài khoản để đăng nhập
 python manage.py runserver
 ```
 Mở http://127.0.0.1:8000
@@ -99,7 +99,7 @@ Gồm kiểm tra validate input của API, bắt buộc đăng nhập, và kiể
 
 ## Phân quyền (3 vai trò)
 
-Bật bằng biến môi trường `FRAUD_REQUIRE_LOGIN=True`. Khi tắt (mặc định, dùng cho demo) ai mở web cũng có đủ quyền.
+Đăng nhập được **bật mặc định**: mở web sẽ chuyển tới trang đăng nhập `/accounts/login/`. Muốn tắt (ai mở web cũng có đủ quyền) thì đặt biến môi trường `FRAUD_REQUIRE_LOGIN=False`.
 
 | Chức năng | Quản trị viên | Kiểm duyệt viên | Người xem |
 |---|---|---|---|
@@ -118,8 +118,7 @@ python manage.py assign_role <username> reviewer          # gán vai trò: admin
 python manage.py drf_create_token <username>              # cấp token gọi API
 ```
 
-Chạy web có bật đăng nhập (Windows): `set FRAUD_REQUIRE_LOGIN=True` rồi `python manage.py runserver`
-(PowerShell: `$env:FRAUD_REQUIRE_LOGIN="True"`). Trang đăng nhập: `/accounts/login/`.
+Database mới chưa có tài khoản nào: chạy `setup_roles --demo-password` hoặc `createsuperuser` trước khi đăng nhập.
 
 - Gọi API kèm header `Authorization: Token <key>`; thiếu hoặc sai token trả `401`.
 - Giao dịch tạo từ trang Mô phỏng / upload CSV ghi lại **người tạo**; cảnh báo ghi lại **người xử lý và thời điểm**.

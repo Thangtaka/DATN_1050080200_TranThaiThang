@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 from django.contrib.messages import get_messages
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from dashboard.models import Account, Customer, ModelPredictionLog, Transaction
 
@@ -15,6 +15,7 @@ FAKE_RESULT = {'fraud_probability': 0.1, 'is_fraud': False, 'risk_level': 'low',
                'threshold_used': 0.37, 'shap_features': []}
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class SimulationFormTest(TestCase):
     def setUp(self):
         cust = Customer.objects.create(customer_id='CustomerId_T')
@@ -35,6 +36,7 @@ class SimulationFormTest(TestCase):
         self.assertTrue(ModelPredictionLog.objects.filter(transaction=txn).exists())
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class UploadCsvOrderTest(TestCase):
     def setUp(self):
         cust = Customer.objects.create(customer_id='CustomerId_T')
@@ -61,6 +63,7 @@ class UploadCsvOrderTest(TestCase):
         self.assertEqual(seen, sorted(seen))
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class ModelsPageTest(TestCase):
     def test_shows_holdout_results(self):
         r = self.client.get('/models/')

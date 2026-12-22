@@ -10,6 +10,7 @@ VALID = {
 }
 
 
+@override_settings(REQUIRE_LOGIN=False)
 class PredictApiTest(TestCase):
     def post(self, body, raw=False):
         data = body if raw else json.dumps(body)

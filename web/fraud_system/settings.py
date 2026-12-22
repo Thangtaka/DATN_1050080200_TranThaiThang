@@ -12,7 +12,7 @@ def _env_bool(name, default):
 #   DJANGO_SECRET_KEY      khóa bí mật (bắt buộc đặt khi DEBUG=False)
 #   DJANGO_DEBUG           True/False (mặc định True)
 #   DJANGO_ALLOWED_HOSTS   danh sách host, cách nhau bởi dấu phẩy
-#   FRAUD_REQUIRE_LOGIN    True để bắt buộc đăng nhập mọi trang và API (mặc định False)
+#   FRAUD_REQUIRE_LOGIN    False để tắt đăng nhập/phân quyền (mặc định True: bắt buộc đăng nhập)
 DEBUG = _env_bool('DJANGO_DEBUG', True)
 
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
@@ -24,7 +24,7 @@ if not SECRET_KEY:
 _hosts = os.environ.get('DJANGO_ALLOWED_HOSTS', '*' if DEBUG else 'localhost,127.0.0.1')
 ALLOWED_HOSTS = [h.strip() for h in _hosts.split(',') if h.strip()]
 
-REQUIRE_LOGIN = _env_bool('FRAUD_REQUIRE_LOGIN', False)
+REQUIRE_LOGIN = _env_bool('FRAUD_REQUIRE_LOGIN', True)
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
