@@ -119,12 +119,16 @@ def recent(request):
         'transaction__account', 'transaction__product_category'
     ).order_by('-created_at')[:limit]
 
+    from dashboard.permissions import PERM_VIEW_SENSITIVE, mask_identifier, user_can
+    show_ids = user_can(request.user, PERM_VIEW_SENSITIVE)
+
     data = []
     for log in logs:
         txn = log.transaction
+        account_id = txn.account.account_id if txn.account else None
         data.append({
             'transaction_id'  : txn.transaction_id,
-            'account_id'      : txn.account.account_id if txn.account else None,
+            'account_id'      : account_id if show_ids or account_id is None else mask_identifier(account_id),
             'product_category': str(txn.product_category) if txn.product_category else None,
             'amount'          : float(txn.amount),
             'fraud_probability': log.fraud_probability,

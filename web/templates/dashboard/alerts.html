@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load access_tags %}
 {% block title %}Cảnh báo Fraud{% endblock %}
 {% block nav_alerts %}active{% endblock %}
 
@@ -46,13 +47,16 @@
             {% else %}
               <span class="badge bg-secondary">{{ alert.status }}</span>
             {% endif %}
+            {% if alert.reviewed_by %}
+              <div class="text-muted" style="font-size:.7rem;">bởi {{ alert.reviewed_by.username }}</div>
+            {% endif %}
           </td>
           <td style="font-size:.8rem;max-width:200px;" class="text-truncate">
             {{ alert.alert_reason|default:"—" }}
           </td>
           <td style="font-size:.78rem;">{{ alert.created_at|date:"d/m H:i" }}</td>
           <td>
-            {% if alert.status == 'open' %}
+            {% if alert.status == 'open' and can.review_alert %}
             <form method="post" action="{% url 'dashboard:resolve_alert' alert.pk %}" class="d-inline">
               {% csrf_token %}
               <button class="btn btn-xs btn-outline-success btn-sm py-0 px-2">Resolve</button>

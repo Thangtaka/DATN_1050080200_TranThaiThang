@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load access_tags %}
 {% block title %}Chi tiết — {{ txn.transaction_id }}{% endblock %}
 {% block nav_transactions %}active{% endblock %}
 
@@ -26,9 +27,9 @@
       <table class="table table-sm table-borderless mb-0">
         <tbody>
           <tr><td class="text-muted" width="40%">Khách hàng</td>
-              <td><strong>{{ txn.customer.customer_id }}</strong></td></tr>
+              <td><strong>{{ txn.customer.customer_id|mask_id:can.view_sensitive }}</strong></td></tr>
           <tr><td class="text-muted">Tài khoản</td>
-              <td>{{ txn.account.account_id }}</td></tr>
+              <td>{{ txn.account.account_id|mask_id:can.view_sensitive }}</td></tr>
           <tr><td class="text-muted">Danh mục</td>
               <td><span class="badge bg-secondary">{{ txn.product_category }}</span></td></tr>
           <tr><td class="text-muted">Sản phẩm</td>
@@ -44,6 +45,10 @@
               <td>{{ txn.value|floatformat:0 }} UGX</td></tr>
           <tr><td class="text-muted">Thời gian</td>
               <td style="font-size:.82rem;">{{ txn.transaction_start_time|date:"d/m/Y H:i:s" }}</td></tr>
+          <tr><td class="text-muted">Người tạo</td>
+              <td style="font-size:.82rem;">
+                {% if txn.created_by %}{{ txn.created_by.username }}{% else %}<span class="text-muted">Dữ liệu nạp sẵn</span>{% endif %}
+              </td></tr>
           <tr><td class="text-muted">Nhãn thực</td>
               <td>
                 {% if txn.fraud_result == 1 %}
@@ -68,7 +73,13 @@
         </span>
       </div>
       <div class="text-muted small mb-2">{{ alert.alert_reason }}</div>
-      {% if alert.status == 'open' %}
+      {% if alert.reviewed_at %}
+      <div class="small mb-2">
+        Xử lý bởi <strong>{{ alert.reviewed_by.username|default:"—" }}</strong>
+        lúc {{ alert.reviewed_at|date:"d/m/Y H:i" }}
+      </div>
+      {% endif %}
+      {% if alert.status == 'open' and can.review_alert %}
       <div class="d-flex gap-2">
         <form method="post" action="{% url 'dashboard:resolve_alert' alert.pk %}">
           {% csrf_token %}

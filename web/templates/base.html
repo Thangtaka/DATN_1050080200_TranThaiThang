@@ -42,14 +42,33 @@
     <a class="nav-link {% block nav_alerts %}{% endblock %}" href="{% url 'dashboard:alerts' %}">
       <i class="bi bi-bell me-2"></i>Cảnh báo
     </a>
+    {% if can.run_simulation %}
     <a class="nav-link {% block nav_simulation %}{% endblock %}" href="{% url 'simulation:index' %}">
       <i class="bi bi-play-circle me-2"></i>Simulation
     </a>
+    {% endif %}
     <a class="nav-link {% block nav_models %}{% endblock %}" href="{% url 'dashboard:models' %}">
       <i class="bi bi-cpu me-2"></i>Models
     </a>
   </nav>
+  {% if auth_enabled and user.is_authenticated %}
+  <div class="mt-auto px-3 pt-3" style="color:rgba(255,255,255,.85);font-size:.8rem;">
+    <div class="fw-semibold"><i class="bi bi-person-circle me-1"></i>{{ user.username }}</div>
+    <div style="color:rgba(255,255,255,.55);font-size:.72rem;">{{ user_role }}</div>
+    <div class="d-flex gap-2 mt-2">
+      {% if user.is_staff %}
+      <a href="{% url 'admin:index' %}" class="btn btn-sm btn-outline-light py-0 px-2" style="font-size:.72rem;">Quản trị</a>
+      {% endif %}
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size:.72rem;">Đăng xuất</button>
+      </form>
+    </div>
+  </div>
+  <div class="p-3" style="color:rgba(255,255,255,.4);font-size:.75rem;">
+  {% else %}
   <div class="mt-auto p-3" style="color:rgba(255,255,255,.4);font-size:.75rem;">
+  {% endif %}
     DATN — Trần Thái Thắng
   </div>
 </div>

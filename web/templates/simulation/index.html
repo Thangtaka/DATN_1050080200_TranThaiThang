@@ -27,6 +27,7 @@
       {% else %}
       <div class="text-muted small mb-2">Chưa bắt đầu simulation.</div>
       {% endif %}
+      {% if can.run_batch %}
       <div class="d-flex gap-2 align-items-center flex-wrap">
         <form method="post" action="{% url 'simulation:batch_run' %}" class="d-flex gap-2 align-items-center">
           {% csrf_token %}
@@ -49,6 +50,9 @@
           </button>
         </form>
       </div>
+      {% else %}
+      <div class="text-muted small">Chỉ Quản trị viên được chạy mô phỏng hàng loạt.</div>
+      {% endif %}
     </div>
   </div>
 </div>
