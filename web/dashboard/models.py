@@ -350,6 +350,13 @@ class Transaction(models.Model):
     )
 
     # ── Metadata ───────────────────────────────────────────────
+    created_by           = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name="created_transactions",
+        help_text="Người tạo giao dịch (trang Mô phỏng / upload CSV); trống nếu nạp từ dữ liệu"
+    )
     created_at           = models.DateTimeField(auto_now_add=True)
     updated_at           = models.DateTimeField(auto_now=True)
 
@@ -357,6 +364,11 @@ class Transaction(models.Model):
         db_table    = "transaction"
         verbose_name = "Transaction"
         ordering    = ["-transaction_start_time"]
+        permissions = [
+            ("run_simulation", "Dùng trang Mô phỏng: nhập tay, upload CSV"),
+            ("run_batch_simulation", "Chạy mô phỏng hàng loạt và reset"),
+            ("view_sensitive", "Xem đầy đủ mã tài khoản / khách hàng"),
+        ]
         indexes     = [
             models.Index(fields=["transaction_id"]),
             models.Index(fields=["customer"]),
@@ -421,6 +433,9 @@ class FraudAlert(models.Model):
         db_table    = "fraud_alert"
         verbose_name = "Fraud Alert"
         ordering    = ["-created_at"]
+        permissions = [
+            ("review_alert", "Xử lý cảnh báo (Resolve / False alarm)"),
+        ]
 
     def __str__(self):
         return f"Alert [{self.severity}] → {self.transaction_id}"

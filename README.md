@@ -97,6 +97,34 @@ Gồm kiểm tra validate input của API, bắt buộc đăng nhập, và kiể
 | `DJANGO_ALLOWED_HOSTS` | `*` (khi DEBUG) | Danh sách host, cách nhau dấu phẩy |
 | `FRAUD_REQUIRE_LOGIN` | `False` | `True` để bắt buộc đăng nhập mọi trang và API (đăng nhập qua `/admin/login/`) |
 
+## Phân quyền (3 vai trò)
+
+Bật bằng biến môi trường `FRAUD_REQUIRE_LOGIN=True`. Khi tắt (mặc định, dùng cho demo) ai mở web cũng có đủ quyền.
+
+| Chức năng | Quản trị viên | Kiểm duyệt viên | Người xem |
+|---|---|---|---|
+| Dashboard, Giao dịch, Cảnh báo, Models | ✓ | ✓ | ✓ (mã tài khoản / khách hàng bị che) |
+| Xử lý cảnh báo (Resolve / False alarm) | ✓ | ✓ | ✗ |
+| Mô phỏng: nhập tay, upload CSV | ✓ | ✓ | ✗ |
+| Mô phỏng hàng loạt, reset | ✓ | ✗ | ✗ |
+| Trang `/admin/`, quản lý tài khoản và token | ✓ | ✗ | ✗ |
+
+```bash
+cd web
+python manage.py migrate                                  # bảng token + quyền mới
+python manage.py setup_roles                              # tạo 3 nhóm vai trò
+python manage.py setup_roles --demo-password <mật khẩu>   # (tùy chọn) tạo quantri / kiemduyet / nguoixem
+python manage.py assign_role <username> reviewer          # gán vai trò: admin | reviewer | viewer
+python manage.py drf_create_token <username>              # cấp token gọi API
+```
+
+Chạy web có bật đăng nhập (Windows): `set FRAUD_REQUIRE_LOGIN=True` rồi `python manage.py runserver`
+(PowerShell: `$env:FRAUD_REQUIRE_LOGIN="True"`). Trang đăng nhập: `/accounts/login/`.
+
+- Gọi API kèm header `Authorization: Token <key>`; thiếu hoặc sai token trả `401`.
+- Giao dịch tạo từ trang Mô phỏng / upload CSV ghi lại **người tạo**; cảnh báo ghi lại **người xử lý và thời điểm**.
+- Quyền được kiểm tra ở cả view (trả `403`) lẫn giao diện (ẩn nút, ẩn menu).
+
 ## API
 - `POST /api/predict/` — body JSON: `account_id, product_category, provider_id, channel_id, product_id, amount, value[, pricing_strategy, customer_id]`
 - `GET /api/stats/`

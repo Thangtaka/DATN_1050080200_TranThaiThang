@@ -14,9 +14,12 @@ from dashboard.models import (
     FraudAlert, ModelPredictionLog, Currency, Country
 )
 from simulation.models import SimulationState
+from dashboard.permissions import (PERM_RUN_BATCH, PERM_RUN_SIMULATION,
+                                   permission_required)
 
 
 # ── Trang chính Simulation ─────────────────────────────────────────
+@permission_required(PERM_RUN_SIMULATION)
 def index(request):
     state = SimulationState.objects.filter(name='main').first()
 
@@ -39,6 +42,7 @@ def index(request):
 
 
 # ── Predict 1 giao dịch (nhập tay) ────────────────────────────────
+@permission_required(PERM_RUN_SIMULATION)
 def predict(request):
     if request.method != 'POST':
         return redirect('simulation:index')
@@ -124,6 +128,7 @@ def predict(request):
         transaction_start_time = timezone.now(),
         fraud_probability      = result['fraud_probability'],
         is_flagged             = result['is_fraud'],
+        created_by             = request.user if request.user.is_authenticated else None,
     )
 
     ModelPredictionLog.objects.create(
@@ -167,6 +172,7 @@ def predict(request):
 
 # ── Batch simulation (chạy từ CSV) ─────────────────────────────────
 @require_POST
+@permission_required(PERM_RUN_BATCH)
 def batch_run(request):
     """Chạy một batch giao dịch từ CSV — gọi management command."""
     batch_size = int(request.POST.get('batch_size', 100))
@@ -183,6 +189,7 @@ def batch_run(request):
 
 
 @require_POST
+@permission_required(PERM_RUN_BATCH)
 def batch_reset(request):
     """Reset simulation về đầu."""
     from django.core.management import call_command
@@ -193,6 +200,7 @@ def batch_reset(request):
 
 # ── Upload CSV tuỳ chọn ────────────────────────────────────────────
 @require_POST
+@permission_required(PERM_RUN_SIMULATION)
 def upload_csv(request):
     """
     Nhận file CSV upload từ người dùng, chạy ML predict từng dòng,
@@ -338,6 +346,7 @@ def upload_csv(request):
                 fraud_result           = fraud_label,
                 fraud_probability      = result['fraud_probability'],
                 is_flagged             = result['is_fraud'],
+                created_by             = request.user if request.user.is_authenticated else None,
             )
 
             ModelPredictionLog.objects.create(
@@ -419,6 +428,7 @@ def upload_csv(request):
 
 
 # ── AJAX: trạng thái simulation ────────────────────────────────────
+@permission_required(PERM_RUN_SIMULATION)
 def sim_status(request):
     state = SimulationState.objects.filter(name='main').first()
     if not state:

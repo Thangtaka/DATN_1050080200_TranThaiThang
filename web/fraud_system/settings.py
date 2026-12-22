@@ -25,7 +25,13 @@ _hosts = os.environ.get('DJANGO_ALLOWED_HOSTS', '*' if DEBUG else 'localhost,127
 ALLOWED_HOSTS = [h.strip() for h in _hosts.split(',') if h.strip()]
 
 REQUIRE_LOGIN = _env_bool('FRAUD_REQUIRE_LOGIN', False)
-LOGIN_URL = '/admin/login/'
+LOGIN_URL = '/accounts/login/'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/accounts/login/'
+
+# messages.error -> class Bootstrap 'alert-danger' (mặc định là 'alert-error', không có màu)
+from django.contrib.messages import constants as _message_constants  # noqa: E402
+MESSAGE_TAGS = {_message_constants.ERROR: 'danger'}
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -35,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'rest_framework.authtoken',
     'dashboard',
     'simulation',
     'api',
@@ -64,6 +71,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'dashboard.context_processors.access',
             ],
         },
     },

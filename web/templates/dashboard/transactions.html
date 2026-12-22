@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load access_tags %}
 {% block title %}Giao dịch{% endblock %}
 {% block nav_transactions %}active{% endblock %}
 
@@ -67,7 +68,7 @@
               {{ tx.transaction_id|truncatechars:18 }}
             </a>
           </td>
-          <td style="font-size:.82rem;">{{ tx.customer.customer_id }}</td>
+          <td style="font-size:.82rem;">{{ tx.customer.customer_id|mask_id:can.view_sensitive }}</td>
           <td><span class="badge bg-secondary">{{ tx.product_category }}</span></td>
           <td style="font-size:.82rem;">{{ tx.channel }}</td>
           <td class="fw-semibold {% if tx.amount < 0 %}text-danger{% endif %}">
