@@ -52,6 +52,44 @@
     <div class="card stat-card p-3 h-100">
       <h6 class="fw-semibold mb-2">Giao dịch theo danh mục sản phẩm</h6>
       <canvas id="categoryChart" height="160"></canvas>
+
+      {% if category_table %}
+      <h6 class="fw-semibold mt-3 mb-2" style="font-size:.85rem;">
+        Tỷ lệ gian lận theo danh mục
+        <span class="text-muted fw-normal" style="font-size:.72rem;">(nhãn thật trong dữ liệu, sắp xếp theo tỷ lệ)</span>
+      </h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0" style="font-size:.8rem;">
+          <thead>
+            <tr>
+              <th>Danh mục</th>
+              <th class="text-end">Giao dịch</th>
+              <th class="text-end">Gian lận thật</th>
+              <th class="text-end">ML phát hiện</th>
+              <th style="width:32%;">Tỷ lệ gian lận</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in category_table %}
+            <tr>
+              <td>{{ r.name }}</td>
+              <td class="text-end">{{ r.total }}</td>
+              <td class="text-end {% if r.fraud %}text-danger fw-semibold{% else %}text-muted{% endif %}">{{ r.fraud }}</td>
+              <td class="text-end">{{ r.flagged }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height:6px;">
+                    <div class="progress-bar bg-danger" style="width:{{ r.bar }}%;"></div>
+                  </div>
+                  <span class="text-end" style="min-width:3.2rem;">{{ r.rate|floatformat:2 }}%</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
     </div>
   </div>
   <div class="col-md-4">

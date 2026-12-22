@@ -49,3 +49,15 @@ class DashboardMetricsTest(TestCase):
         self.assertAlmostEqual(live['precision'], 0.6667)
         self.assertAlmostEqual(live['recall'], 0.6667)
         self.assertEqual(r.context['rf_metrics']['threshold'], 0.37)
+
+    def test_category_fraud_table(self):
+        from .models import ProductCategory
+        fin = ProductCategory.objects.create(name='financial_services')
+        air = ProductCategory.objects.create(name='airtime')
+        make_transactions(3, product_category=fin, fraud_result=0)
+        make_transactions(1, product_category=fin, fraud_result=1, is_flagged=True)
+        make_transactions(4, product_category=air, fraud_result=0)
+        table = self.client.get('/').context['category_table']
+        self.assertEqual([r['name'] for r in table], ['financial_services', 'airtime'])
+        self.assertEqual((table[0]['total'], table[0]['fraud'], table[0]['flagged'], table[0]['rate']), (4, 1, 1, 25.0))
+        self.assertEqual(table[0]['bar'], 100)
