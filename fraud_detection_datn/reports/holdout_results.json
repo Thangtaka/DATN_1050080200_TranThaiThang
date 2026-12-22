@@ -1,0 +1,91 @@
+{
+  "split": {
+    "train": {
+      "rows": 66963,
+      "fraud": 104,
+      "from": "2018-11-15 02:18:49+00:00",
+      "to": "2019-01-21 11:20:40+00:00"
+    },
+    "val": {
+      "rows": 14349,
+      "fraud": 39,
+      "from": "2019-01-21 11:21:07+00:00",
+      "to": "2019-02-01 13:06:31+00:00"
+    },
+    "test": {
+      "rows": 14350,
+      "fraud": 50,
+      "from": "2019-02-01 13:06:54+00:00",
+      "to": "2019-02-13 10:01:28+00:00"
+    }
+  },
+  "results": [
+    {
+      "model": "Random Forest",
+      "threshold_from_val": 0.52,
+      "f1_val": 0.5938,
+      "auc_pr_val": 0.5207,
+      "auc_pr_test": 0.9401,
+      "auc_pr_test_ci95": [
+        0.874,
+        0.986
+      ],
+      "auc_roc_test": 0.9998,
+      "precision_test": 0.9111,
+      "recall_test": 0.82,
+      "f1_test": 0.8632,
+      "f1_test_ci95": [
+        0.786,
+        0.926
+      ],
+      "tp": 41,
+      "fp": 4,
+      "fn": 9
+    },
+    {
+      "model": "Logistic Regression",
+      "threshold_from_val": 0.98,
+      "f1_val": 0.5634,
+      "auc_pr_val": 0.5432,
+      "auc_pr_test": 0.9072,
+      "auc_pr_test_ci95": [
+        0.838,
+        0.968
+      ],
+      "auc_roc_test": 0.9997,
+      "precision_test": 0.8333,
+      "recall_test": 1.0,
+      "f1_test": 0.9091,
+      "f1_test_ci95": [
+        0.855,
+        0.962
+      ],
+      "tp": 50,
+      "fp": 10,
+      "fn": 0
+    },
+    {
+      "model": "XGBoost",
+      "threshold_from_val": 0.11,
+      "f1_val": 0.5053,
+      "auc_pr_val": 0.3976,
+      "auc_pr_test": 0.5621,
+      "auc_pr_test_ci95": [
+        0.47,
+        0.714
+      ],
+      "auc_roc_test": 0.9987,
+      "precision_test": 0.5051,
+      "recall_test": 1.0,
+      "f1_test": 0.6711,
+      "f1_test_ci95": [
+        0.613,
+        0.735
+      ],
+      "tp": 50,
+      "fp": 49,
+      "fn": 0,
+      "best_iteration": 82
+    }
+  ]
+}

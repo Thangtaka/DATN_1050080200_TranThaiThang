@@ -12,6 +12,7 @@ GET /api/stats/
 GET /api/recent/?limit=10
   Returns:   [ {transaction_id, amount, fraud_probability, is_fraud, timestamp}, ... ]
 """
+import math
 import time
 import json
 from django.http import JsonResponse
@@ -28,31 +29,62 @@ def predict(request):
     except json.JSONDecodeError:
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
-    required = ['account_id', 'product_category', 'provider_id',
-                'channel_id', 'product_id', 'amount', 'value']
-    missing = [f for f in required if f not in data]
-    if missing:
-        return JsonResponse({'error': f'Missing fields: {missing}'}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Body must be a JSON object'}, status=400)
+
+    row, errors = _validate_predict_input(data)
+    if errors:
+        return JsonResponse({'error': 'Invalid input', 'details': errors}, status=400)
 
     from ml_engine.predictor import predictor
-    row = {
-        'transaction_start_time': timezone.now().isoformat(),
-        'account_id'            : data['account_id'],
-        'customer_id'           : data.get('customer_id', ''),
-        'product_category'      : data['product_category'],
-        'provider_id'           : data['provider_id'],
-        'channel_id'            : data['channel_id'],
-        'product_id'            : data['product_id'],
-        'amount'                : float(data['amount']),
-        'value'                 : float(data['value']),
-        'pricing_strategy'      : int(data.get('pricing_strategy', 2)),
-    }
+    row['transaction_start_time'] = timezone.now().isoformat()
 
     t0     = time.time()
     result = predictor.predict(row)
     result['latency_ms'] = int((time.time() - t0) * 1000)
 
     return JsonResponse(result)
+
+
+REQUIRED_TEXT_FIELDS = ['account_id', 'product_category', 'provider_id',
+                        'channel_id', 'product_id']
+
+
+def _validate_predict_input(data):
+    """Kiểm tra và chuẩn hóa input của /api/predict/. Trả về (row, errors)."""
+    errors = {}
+    row = {}
+
+    for field in REQUIRED_TEXT_FIELDS:
+        value = data.get(field)
+        if value is None or str(value).strip() == '':
+            errors[field] = 'required'
+        else:
+            row[field] = str(value).strip()
+    row['customer_id'] = str(data.get('customer_id') or '').strip()
+
+    for field in ('amount', 'value'):
+        if field not in data:
+            errors[field] = 'required'
+            continue
+        try:
+            number = float(data[field])
+        except (TypeError, ValueError):
+            errors[field] = 'must be a number'
+            continue
+        if not math.isfinite(number):
+            errors[field] = 'must be a finite number'
+        elif field == 'value' and number < 0:
+            errors[field] = 'must be >= 0'
+        else:
+            row[field] = number
+
+    try:
+        row['pricing_strategy'] = int(data.get('pricing_strategy', 2))
+    except (TypeError, ValueError):
+        errors['pricing_strategy'] = 'must be an integer'
+
+    return row, errors
 
 
 @require_http_methods(['GET'])
@@ -78,7 +110,11 @@ def stats(request):
 def recent(request):
     from dashboard.models import ModelPredictionLog
 
-    limit = min(int(request.GET.get('limit', 10)), 100)
+    try:
+        limit = int(request.GET.get('limit', 10))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'limit must be an integer'}, status=400)
+    limit = max(1, min(limit, 100))
     logs  = ModelPredictionLog.objects.select_related(
         'transaction__account', 'transaction__product_category'
     ).order_by('-created_at')[:limit]

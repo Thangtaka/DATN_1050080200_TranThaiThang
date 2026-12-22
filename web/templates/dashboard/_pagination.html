@@ -1,0 +1,22 @@
+{% comment %}
+Phân trang dùng chung. Cần biến: page_obj, querystring (tham số lọc hiện tại, KHÔNG gồm page).
+{% endcomment %}
+{% if page_obj.has_other_pages %}
+<nav class="mt-2">
+  <ul class="pagination pagination-sm justify-content-end mb-0">
+    {% if page_obj.has_previous %}
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if querystring %}&{{ querystring }}{% endif %}">«</a></li>
+    {% endif %}
+    {% for i in page_obj.paginator.page_range %}
+      {% if i >= page_obj.number|add:-2 and i <= page_obj.number|add:2 %}
+        <li class="page-item {% if i == page_obj.number %}active{% endif %}">
+          <a class="page-link" href="?page={{ i }}{% if querystring %}&{{ querystring }}{% endif %}">{{ i }}</a>
+        </li>
+      {% endif %}
+    {% endfor %}
+    {% if page_obj.has_next %}
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if querystring %}&{{ querystring }}{% endif %}">»</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}

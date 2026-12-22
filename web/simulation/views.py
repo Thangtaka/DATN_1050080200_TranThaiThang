@@ -43,14 +43,31 @@ def predict(request):
     if request.method != 'POST':
         return redirect('simulation:index')
 
-    account_id       = request.POST.get('account_id')
-    product_category = request.POST.get('product_category')
-    provider_id      = request.POST.get('provider_id')
-    channel_id       = request.POST.get('channel_id')
-    product_id       = request.POST.get('product_id')
-    amount           = float(request.POST.get('amount', 1000))
-    value            = float(request.POST.get('value', 1000))
-    pricing_strategy = int(request.POST.get('pricing_strategy', 2))
+    from api.views import _validate_predict_input
+    clean, errors = _validate_predict_input({
+        'account_id'      : request.POST.get('account_id'),
+        'product_category': request.POST.get('product_category'),
+        'provider_id'     : request.POST.get('provider_id'),
+        'channel_id'      : request.POST.get('channel_id'),
+        'product_id'      : request.POST.get('product_id'),
+        'amount'          : request.POST.get('amount', 1000),
+        'value'           : request.POST.get('value', 1000),
+        'pricing_strategy': request.POST.get('pricing_strategy', 2),
+    })
+    if errors:
+        labels = {'amount': 'Amount', 'value': 'Value', 'pricing_strategy': 'Pricing strategy'}
+        detail = '; '.join(f'{labels.get(k, k)}: {v}' for k, v in errors.items())
+        messages.error(request, f'Dữ liệu nhập không hợp lệ — {detail}')
+        return redirect('simulation:index')
+
+    account_id       = clean['account_id']
+    product_category = clean['product_category']
+    provider_id      = clean['provider_id']
+    channel_id       = clean['channel_id']
+    product_id       = clean['product_id']
+    amount           = clean['amount']
+    value            = clean['value']
+    pricing_strategy = clean['pricing_strategy']
 
     try:
         account  = Account.objects.get(account_id=account_id)
@@ -233,6 +250,13 @@ def upload_csv(request):
     fraud_count  = 0
     skip_count   = 0
     error_count  = 0
+
+    # Dự đoán theo thứ tự thời gian: mỗi giao dịch được lưu ngay sau khi dự đoán và
+    # trở thành lịch sử cho giao dịch sau. File không sắp xếp sẽ làm thiếu lịch sử.
+    if has_timestamp:
+        df = (df.assign(_ts=pd.to_datetime(df['TransactionStartTime'], utc=True, errors='coerce'))
+                .sort_values('_ts', kind='stable')
+                .drop(columns='_ts'))
 
     limit = min(len(df), 500)   # tối đa 500 dòng mỗi lần upload
 

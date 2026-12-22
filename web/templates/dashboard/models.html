@@ -56,4 +56,42 @@
   </div>
   {% endfor %}
 </div>
+
+{% if holdout %}
+<div class="card stat-card p-3 mt-4">
+  <h6 class="fw-bold mb-1">Kiểm tra trên tập test độc lập</h6>
+  <div class="text-muted mb-3" style="font-size:.8rem;">
+    Chia theo thời gian 70/15/15. Ngưỡng chọn trên validation, số liệu dưới đây chỉ tính trên test
+    ({{ holdout.split.test.rows }} giao dịch, {{ holdout.split.test.fraud }} gian lận,
+    {{ holdout.split.test.from|slice:":10" }} → {{ holdout.split.test.to|slice:":10" }}).
+    Ngoặc là khoảng tin cậy 95% (bootstrap).
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Mô hình</th><th class="text-end">Ngưỡng</th><th class="text-end">Precision</th>
+          <th class="text-end">Recall</th><th class="text-end">F1</th><th class="text-end">AUC-PR</th>
+          <th class="text-end">TP / FP / FN</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in holdout.results %}
+        <tr>
+          <td class="fw-semibold">{{ r.model }}</td>
+          <td class="text-end">{{ r.threshold_from_val }}</td>
+          <td class="text-end">{{ r.precision_test|floatformat:3 }}</td>
+          <td class="text-end">{{ r.recall_test|floatformat:3 }}</td>
+          <td class="text-end">{{ r.f1_test|floatformat:3 }}
+            <span class="text-muted" style="font-size:.75rem;">({{ r.f1_test_ci95.0|floatformat:2 }}–{{ r.f1_test_ci95.1|floatformat:2 }})</span></td>
+          <td class="text-end">{{ r.auc_pr_test|floatformat:3 }}
+            <span class="text-muted" style="font-size:.75rem;">({{ r.auc_pr_test_ci95.0|floatformat:2 }}–{{ r.auc_pr_test_ci95.1|floatformat:2 }})</span></td>
+          <td class="text-end">{{ r.tp }} / {{ r.fp }} / {{ r.fn }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
